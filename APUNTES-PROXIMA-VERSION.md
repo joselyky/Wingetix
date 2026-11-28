@@ -100,3 +100,122 @@ Crear un helper ligero `tMain(key, params)` en `main.js` sincronizado con `loadA
 3. **`renderer.js`:** Conectar todas las vistas y re-renderizar en vivo tarjetas/badges activos al cambiar el idioma desde la barra superior.
 4. **`index.html`:** Dejar todos los textos fallback iniciales 100% en inglés.
 5. **Verificación y GitHub Issue #1:** Validar todos los flujos en `EN` y `ES`, publicar release y responder/cerrar el Issue #1 de `@iTzSnicholls`.
+
+---
+
+## 🎮 2. PRIORIDAD CRÍTICA: Detección y Descarga Real de Actualizaciones de Drivers GPU (NVIDIA / AMD / Intel)
+* **Estado:** 🐛 **BUG CONFIRMADO Y DIAGNOSTICADO AL 100% — PENDIENTE DE IMPLEMENTACIÓN**
+* **Caso real detectado (28/11/2026):**
+  - GPU del equipo: **NVIDIA GeForce RTX 5070 Ti** (con controlador instalado `v617.42` y controlador integrado secundario `AMD Radeon(TM) Graphics`).
+  - **NVIDIA App** detecta actualización disponible: **GeForce Game Ready Driver `v621.40`** (*Tue Nov 24, 2026* — `1.04 GB`).
+  - **Wingetix v1.2.0** muestra *"Your graphics card has the latest official drivers"* (`#gpu-state-uptodate`) y al pulsar *Check for Updates* responde que está al día, sin activar nunca el banner `#gpu-state-update` ni avisar en la pestaña *Updates*.
+
+### 🔍 2.1 Causa Raíz Exacta del Fallo
+1. **Dependencia exclusiva de `winget upgrade` (`allPackages`) en `renderer.js` (líneas 3904–3912 y 4071–4080):**
+   - El panel **Graphics & Control** comprobaba si había actualización buscando únicamente dentro del array `allPackages` (salida de `winget upgrade`) cualquier paquete cuyo `id` o `name` contuviera `'nvidia'`, `'geforce'`, `'amd'`, `'radeon'` o `'intel.arc'`.
+   - **Microsoft y NVIDIA retiraron los manifiestos de drivers independientes (`Nvidia.GeForceGameReadyDrivers`) del repositorio `winget-pkgs`**, y además los controladores de pantalla WDDM instalados en Windows (`DriverStore` / instalador oficial de NVIDIA) no se registran como paquetes WinGet actualizables. Por eso `winget upgrade` devuelve `0` resultados para el driver de la gráfica.
+2. **Riesgo de falsos positivos con apps secundarias de NVIDIA:**
+   - Como el filtro actual solo miraba `id.includes('nvidia') || name.includes('geforce')`, si el usuario tenía desactualizado `Nvidia.GeForceNow`, `Nvidia.CUDA` o `Nvidia.FrameView`, Wingetix confundía esa app con una actualización del driver gráfico.
+3. **Instalador vinculado solo a `winget install` (`renderer.js` línea 4352):**
+   - El botón `#btn-update-driver-now` del banner `#gpu-state-update` llamaba a `gpu:install-package` ejecutando `winget install`, lo cual no sirve para el instalador oficial DCH WHQL de NVIDIA cuando no existe en `winget-pkgs`.
+
+### ✅ 2.2 Solución Técnica Verificada (Probada en Vivo con RTX 5070 Ti)
+Se ha verificado en tiempo real en este mismo equipo la API oficial pública de NVIDIA (sin necesidad de cuenta ni API key, respuesta en ~150 ms):
+1. **Resolución exacta del modelo GPU (`pfid` y `psid`, Desktop vs. Laptop):**
+   - Endpoint XML oficial: `https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3`
+   - Mapea automáticamente cualquier modelo exacto devuelto por `nvidia-smi` / WMI:
+     - `NVIDIA GeForce RTX 5070 Ti` → `pfid=1068`, `psid=131` (Desktop)
+     - `NVIDIA GeForce RTX 5070 Ti Laptop GPU` → `pfid=1075`, `psid=133` (Notebook)
+     - Soporta series RTX 50, RTX 40, RTX 30, RTX 20, GTX 16, GTX 10 (que congeló rama en `582.xx`), GTX 900 y RTX Workstation/Quadro.
+2. **Consulta oficial de versión WHQL, URL directa, tamaño y notas de versión (`AjaxDriverService.php`):**
+   - Endpoint JSON oficial:
+     `https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid=<psid>&pfid=<pfid>&osID=<57|135>&languageCode=1033&isWHQL=1&dch=1&upCRD=<0|1>&numberOfResults=1`
+     *(donde `osID=135` = Windows 11, `osID=57` = Windows 10 64-bit; `upCRD=0` = Game Ready Driver, `upCRD=1` = Studio Driver)*.
+   - Respuesta real verificada hoy para **RTX 5070 Ti**:
+     - `Version`: **`"621.40"`** (comparado semánticamente contra `617.42` de `nvidia-smi` → **¡Actualización detectada!**)
+     - `ReleaseDateTime`: `"Tue Nov 24, 2026"`
+     - `DownloadURL`: `"https://us.download.nvidia.com/Windows/621.40/621.40-desktop-win10-win11-64bit-international-dch-whql.exe"`
+     - `DownloadURLFileSize`: `"1.04 GB"`
+     - `ReleaseNotes`: Notas HTML oficiales de NVIDIA (*Warhammer 40,000: Dawn of War IV, Where Winds Meet DLSS 5, Assetto Corsa Rally...*).
+3. **Soporte Multi-GPU para AMD Radeon e Intel Arc / Iris (Integrada y Dedicada):**
+   - Consultar en segundo plano el catálogo oficial de drivers de Windows Update mediante COM `Microsoft.Update.Session` (`IsInstalled=0 and Type='Driver'`) cruzado por Hardware ID PCI (`VEN_1002` AMD / `VEN_8086` Intel) + comprobación de suites oficiales (`AMD Software: Adrenalin` / `Intel Driver & Support Assistant`).
+
+### 🛠️ 2.3 Arquitectura a Implementar en `main.js`, `preload.js` y `renderer.js`
+1. **Nuevo handler IPC `gpu:check-driver-updates` en `main.js`:**
+   - Recibe la lista de GPUs detectadas (ej. RTX 5070 Ti + AMD Radeon Graphics) y versión de SO (Win 10 vs Win 11).
+   - Para GPUs **NVIDIA**: resuelve `pfid`/`psid` (con caché en memoria y fallback por serie RTX 50/40/30/20/16/10 Desktop vs Laptop), detecta si el usuario usa rama *Game Ready* o *Studio*, consulta `AjaxDriverService.php`, compara `latestVersion > installedVersion` numéricamente y devuelve `{ hasUpdate, currentVersion, latestVersion, releaseDate, downloadUrl, fileSize, detailsUrl, highlights[] }`.
+   - Para GPUs **AMD / Intel**: consulta actualizaciones de driver pendientes y estado de la suite oficial.
+2. **Activación automática del Banner `#gpu-state-update` y Aviso Global:**
+   - Al entrar en **Graphics & Control** o pulsar **Check for Updates** (y también en segundo plano al iniciar la app para mostrar un punto/badge de aviso en el ítem `Graphics & Control` del menú lateral y en `Updates`), si `hasUpdate === true` se activa el banner `#gpu-state-update` mostrando:
+     - `v617.42` → **`v621.40 Game Ready (1.04 GB — Nov 24, 2026)`**
+     - Las mejoras reales extraídas de `ReleaseNotes` de NVIDIA.
+3. **Descarga Directa Oficial con Telemetría `MB/s` e Instalación Asistida o Silenciosa:**
+   - Nuevo handler `gpu:download-and-install-driver` en `main.js` que descarga el `.exe` oficial desde `download.nvidia.com` mostrando velocidad en tiempo real (`MB/s`), porcentaje en la barra de tareas de Windows y opción de cancelar, y al terminar lanza el instalador oficial de NVIDIA (permitiendo instalación rápida/personalizada oficial o abrir NVIDIA App si el usuario lo prefiere).
+4. **Filtro estricto en `allPackages`:**
+   - Eliminar el filtro laxo `id.includes('nvidia')` en `renderer.js` para que apps como *GeForce NOW* nunca se confundan con el driver del kernel gráfico.
+
+---
+
+## 📦 3. PROPUESTA DE ARQUITECTURA (v1.3.0+): Expansión Modular de Fuentes y GitHub Release Watcher (GitHub Issue #3)
+* **Estado:** 📝 **ANALIZADO AL 100% — PLANIFICADO PARA EVALUACIÓN / ROADMAP**
+* **Referencia:** GitHub Issue [#3](https://github.com/joselyky/Wingetix/issues/3) abierto por `@Rhygaer` (*26/11/2026*):
+  > **Title:** *Feature Request : Expand intallation sources*
+  > *"_Wingetix_ gets a lot less apps shown for updates compared to _UniGetUI_ (for me, 206 Apps show in UnigetUI : 105 Wingetix).*
+  > *Request:*
+  > *- expand sources for app updates (Winget, Cholotary, Pip, powershell, local, system and drivers, etc).*
+  > *- It would also be amazing to track new watched releases from github that are already installed?*
+  > *this would make _Wingetix_ a complete installer/uninstaller. amazing app, using it daily now :)"*
+
+---
+
+### 🔍 3.1 Diagnóstico Técnico: ¿Por qué `@Rhygaer` ve 105 apps en Wingetix frente a 206 en UniGetUI?
+Al auditar el código actual de detección en `main.js` y `scripts/list-installed.ps1`, esa diferencia de ~100 paquetes proviene de **cuatro causas concretas**:
+
+1. **`scripts/list-installed.ps1` (líneas 5–11) solo escanea el Registro Win32 tradicional (`HKLM`/`HKCU\...\Uninstall`):**
+   - **No incluye aplicaciones UWP / MSIX / Microsoft Store (`Get-AppxPackage`):** En cualquier Windows 11 hay entre **35 y 65 apps de la Store/MSIX** (WhatsApp, Spotify Store, Windows Terminal, PowerToys MSIX, Calculadora, Fotos, Recortes, Xbox, Paint, Bloc de notas, NVIDIA Control Panel, etc.) que no escriben en `Uninstall` del Registro Win32.
+   - **No incluye paquetes Portables / ZIP instalados por WinGet (`%LOCALAPPDATA%\Microsoft\WinGet\Packages` / `Links`):** Herramientas CLI como `ffmpeg`, `yt-dlp`, `ripgrep`, `jq`, `adb` o `rclone` instaladas vía WinGet no crean entrada ARP en el Registro, pero `winget list` sí las detecta.
+2. **`winget:list-upgrades` (`main.js` línea 1208) no ofrece opción `--include-unknown`:**
+   - Paquetes cuya versión en el Registro no coincide en formato o aparece como `Unknown` quedan ocultos en la vista de actualizaciones salvo que se pase `--include-unknown`.
+3. **Ausencia de controladores y actualizaciones de sistema:**
+   - Directamente ligado al **Punto 2** (drivers GPU NVIDIA/AMD/Intel y drivers WHQL de Windows Update).
+4. **Gestores secundarios de desarrollo (Pip, PowerShell Modules, Chocolatey, Scoop, NPM, .NET Tools):**
+   - UniGetUI suma en el mismo contador todos los módulos de Python (`pip list`), módulos de PowerShell (`Get-InstalledModule`, que suelen ser 20–40 paquetes por sí solos), Chocolatey y Scoop.
+
+---
+
+### ⚖️ 3.2 Impacto en toda la App y Cómo Implementarlo SIN Romper la Filosofía Ligera de Wingetix
+Uno de los mayores puntos fuertes de Wingetix frente a UniGetUI es su **velocidad instantánea, limpieza visual y cero dependencias externas**. Si escaneáramos `pip`, `npm`, `choco` y `Get-InstalledModule` por defecto en cada arranque, el escaneo pasaría de **2 segundos a 25–35 segundos** y llenaría la tabla de un usuario gamer/doméstico con decenas de librerías internas de Python o PowerShell que si desinstala por error pueden romper scripts.
+
+Por ello, la arquitectura óptima se divide en **3 Fases Modulares**:
+
+#### Fase A — Mejoras Nativas 100% WinGet + Windows (Impacto inmediato y cero peso extra)
+1. **Unificar Apps MSIX / Microsoft Store y Portables WinGet en Desinstalador y Packs (`scripts/list-installed.ps1` + `main.js`):**
+   - Añadir lectura rápida de `Get-AppxPackage` (filtrando `IsFramework -eq $false`, `NonRemovable -eq $false` y `SignatureKind -ne 'System'`) y cruce con `winget list` para paquetes portables/ZIP.
+   - Mostrar badge de origen limpio en cada fila (`Win32`, `MS Store`, `Portable`) y desinstalar apps MSIX limpiamente con `Remove-AppxPackage` / `winget uninstall`.
+2. **Toggle opcional *"Include apps with unknown version (`--include-unknown`)"* en Ajustes / Updates:**
+   - Permite descubrir actualizaciones adicionales de WinGet sin ensuciar la vista por defecto.
+3. **Drivers y Sistema (Cubierto en el Punto 2 + Windows Update Drivers opcional):**
+   - Detección nativa de drivers NVIDIA (API oficial GeForce), AMD e Intel + consulta opcional de drivers pendientes en Windows Update (`Microsoft.Update.Session`).
+
+#### Fase B — *"GitHub Release Watcher"* (Seguimiento de Apps Instaladas desde GitHub Releases) ⭐ *Diferenciador Único*
+Muchísimas herramientas de PC gaming, modding y código abierto se distribuyen directamente en **GitHub Releases** como `.exe` o `.zip` portable y no están en WinGet o tardan días en actualizarse allí (ej. *DLSS Swapper, OptiScaler, emuladores, utilidades de modding, herramientas propias*).
+- **Qué involucra en la aplicación:**
+  - **Almacenamiento (100% compatible con USB Portable):** Archivo `watched_github.json` en `userData` / `.\data\watched_github.json` guardando `{ repo: "owner/repo", installedVersion, assetFilter, installPath, pinned }`.
+  - **Backend (`main.js`):** Reutilizar nuestro cliente HTTPS de GitHub API (`api.github.com/repos/<owner>/<repo>/releases/latest` con caché ETag para no agotar el rate-limit de 60 req/h sin token, y soporte opcional de token personal en Ajustes).
+  - **UI (`Updates` / Pestaña o Modal *GitHub Watcher*):**
+    - Botón **"+ Track GitHub Repo"** donde el usuario pega una URL de GitHub (ej. `https://github.com/beeradmoore/dlss-swapper`), elige qué archivo `.exe`/`.msi`/`.zip` seguir e indica su versión actual (o la autodetecta del `.exe` local).
+    - Cuando sale un nuevo tag en GitHub, aparece automáticamente en **Updates** con el badge `GitHub`, notas de versión reales y descarga directa con barra `MB/s`.
+
+#### Fase C — Proveedores Externos Opt-In para Desarrolladores (*Multi-Engine Providers*)
+Solo si el usuario los activa explícitamente en un nuevo panel **Settings → Package Sources (Opt-In)** (desactivados por defecto para mantener arranque ultrarrápido):
+- **Proveedores soportados mediante adaptadores aislados (`providers/*.js`):**
+  1. **PowerShell Gallery (`PSResourceGet` / `PowerShellGet`):** Detecta y actualiza módulos instalados por el usuario (`Get-InstalledPSResource` / `Update-Module`).
+  2. **Python `pip` (Global / `pipx`):** Lista paquetes globales desactualizados (`pip list --outdated --format=json`) — *nunca entornos virtuales `.venv` de proyectos*.
+  3. **Chocolatey (`choco outdated -r`)** y **Scoop (`scoop status`)**: Auto-detectados únicamente si `choco.exe` o `scoop` ya existen en el `PATH` del sistema.
+- **Módulos de Wingetix que requerirían adaptación si se activa Fase C:**
+  - **Modelo de datos de paquetes (`main.js` / `renderer.js`):** Añadir propiedad `provider: 'winget' | 'msstore' | 'github' | 'pip' | 'psgallery' | 'choco' | 'scoop'` en cada objeto de paquete (actualmente el ID se asume único de WinGet; pasaría a clave compuesta `${provider}:${id}`).
+  - **Cola de Descargas (`upgradePackages`):** Enrutar el comando de actualización según `pkg.provider` manteniendo la misma interfaz visual de tarjetas inferiores.
+  - **Pinning (`pinned_packages.json`) y Software Packs (`.wingetix` v2):** Guardar el campo `provider` para que un pack `.wingetix` pueda restaurar tanto apps de WinGet como repositorios vigilados de GitHub o paquetes de Scoop/Choco.
+  - **i18n y Filtros UI:** Píldoras o badges de origen junto al nombre del paquete y filtro rápido por origen.
+
+
