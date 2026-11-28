@@ -1,0 +1,77 @@
+name: Bug Report
+description: Report a bug, unexpected error, or UI issue in Wingetix
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report an issue! Filling out the details below helps us reproduce and fix it quickly.
+
+  - type: input
+    id: version
+    attributes:
+      label: Wingetix Version
+      description: Which version of Wingetix are you running? (Check the badge in the top-left corner)
+      placeholder: "e.g., v1.2.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install_mode
+    attributes:
+      label: Installation Mode
+      options:
+        - Setup Installer (Wingetix.Setup.exe)
+        - Portable USB / Standalone (Wingetix.exe)
+        - Installed via WinGet CLI (winget install wingetix)
+        - Running from Source (npm start)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os_version
+    attributes:
+      label: Windows Edition & Version
+      options:
+        - Windows 11 (24H2 / 25H2)
+        - Windows 11 (22H2 / 23H2)
+        - Windows 10 (22H2 Home / Pro)
+        - Windows 10 / 11 Enterprise LTSC
+        - Other (please specify below)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: Affected Module
+      options:
+        - Software Updates & Download Queue
+        - Deep Uninstaller & Platform Shield
+        - Storage & Cache Cleaner
+        - Graphics & GPU Control Center
+        - Software Packs Studio (.wingetix)
+        - System Restore Points (VSS)
+        - Setup Installer / Auto-Updater
+        - Translations / UI (EN / ES)
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clearly describe the bug, what you expected to happen, and the steps to reproduce it.
+      placeholder: |
+        1. Open Wingetix and go to '...'
+        2. Click on '...'
+        3. Observe '...'
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or Console Output (Optional)
+      description: Drag and drop screenshots here or paste any relevant WinGet / console error output.

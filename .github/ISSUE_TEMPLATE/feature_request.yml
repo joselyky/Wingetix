@@ -1,0 +1,49 @@
+name: Feature Request
+description: Suggest a new feature, module enhancement, or workflow improvement for Wingetix
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to make Wingetix even better on Windows 10 & 11? Share the details below!
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Target Area / Module
+      options:
+        - Software Updates & Package Sources
+        - Deep Uninstaller & Platform Shield
+        - Storage & Cache Cleaner
+        - Graphics & GPU Control Center
+        - Software Packs Studio (.wingetix)
+        - System Restore Points
+        - Portable USB / IT Admin Tools
+        - UI / UX / Accessibility / Translations
+        - New Module Idea
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What workflow friction or limitation would this feature solve?
+      placeholder: "e.g., When setting up a new PC or managing portable GitHub tools..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this feature working in Wingetix.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context or Mockups (Optional)
+      description: Add any screenshots, CLI examples, or references to similar tools.

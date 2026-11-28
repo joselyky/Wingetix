@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Official Documentation & Technical Guides
+    url: https://wingetix.com/docs.html
+    about: Read the Wingetix technical manual, WinGet troubleshooting guides, and FAQ before opening an issue.
+  - name: Report a Security Vulnerability Privately
+    url: https://github.com/joselyky/Wingetix/security/advisories/new
+    about: Please report potential security vulnerabilities privately through GitHub Security Advisories instead of public issues.
