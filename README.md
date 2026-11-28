@@ -276,9 +276,12 @@ Contributions, bug reports, and feature requests are welcome!
 
 ---
 
-## 📜 License
+## 📜 License & Brand Protection
 
-This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. You are free to inspect, run, modify, and contribute to the code. Any derivative work or redistribution must remain open source under the same GPLv3 license and preserve original author attribution. See the [LICENSE](LICENSE) file for complete details.
+This project's source code is licensed under the **GNU General Public License v3.0 (GPLv3)** supplemented by **Section 7 Additional Terms** ([TRADEMARK.md](TRADEMARK.md) & [NOTICE](NOTICE)):
+
+- **Open Source Copyleft (`GPLv3`):** You are free to inspect, run, study, and contribute to the code. Any derivative work must remain open source under the same **GNU GPLv3** license and **preserve prominent attribution** to original author **Jose Antonio Baeza Pineda (`@joselyky`)** ([LICENSE](LICENSE)).
+- **Trademark & Anti-Clone Protection (`GPLv3 Section 7`):** Pursuant to Section 7(b)–(e) of the GPLv3, no license is granted to use the **"Wingetix"** name, official logos/icons, `com.wingetix.app` identifier, or `wingetix.com` brand identity in unofficial builds, clones, or third-party redistributions. Any redistributed fork must be distinctly rebranded and clearly marked as unofficial. See [TRADEMARK.md](TRADEMARK.md) for complete terms.
 
 <div align="center">
   <sub>Developed with ❤️ by <b><a href="https://github.com/joselyky">Jose Antonio Baeza Pineda (@joselyky)</a></b></sub>

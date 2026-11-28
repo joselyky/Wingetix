@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to **Wingetix**! We welcome community contributions, bug reports, feature suggestions, and community translations.
 
-Wingetix is a 100% Free and Open Source Software (FOSS) project released under the **GNU General Public License v3.0 (GPLv3)**.
+Wingetix is a 100% Free and Open Source Software (FOSS) project released under the **GNU General Public License v3.0 (GPLv3)** with **Section 7 Trademark & Attribution Terms** (see [LICENSE](LICENSE) and [TRADEMARK.md](TRADEMARK.md)).
 
 ---
 

@@ -1,0 +1,23 @@
+Wingetix — Visual Package Manager & System Control Panel for Windows
+Copyright (C) 2026 Jose Antonio Baeza Pineda (@joselyky)
+Official Repository: https://github.com/joselyky/Wingetix
+Official Website: https://wingetix.com
+
+This program is free software licensed under the GNU General Public License
+version 3.0 (GPLv3), subject to the following Additional Terms pursuant to
+Section 7 of the GNU GPLv3 (see TRADEMARK.md for full details):
+
+1. Preservation of Legal Notices [GPLv3 Section 7(b)]:
+   All copies, redistributions, and derivative works must retain this NOTICE
+   file and prominent attribution to original author Jose Antonio Baeza Pineda.
+
+2. No Misrepresentation of Origin [GPLv3 Section 7(c)-(d)]:
+   Modified versions or third-party builds must be clearly marked as unofficial
+   derivatives and may not claim endorsement by or affiliation with the original
+   author or the official Wingetix project.
+
+3. No Trademark License Granted [GPLv3 Section 7(e)]:
+   This license does NOT grant permission to use the "Wingetix" name, wordmark,
+   application ID (com.wingetix.app), domain (wingetix.com), or official logos
+   and icons (logo.svg, logo.png, icon.png, icon.ico) in redistributed forks,
+   clones, or derivative software packages.
