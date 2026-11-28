@@ -218,4 +218,25 @@ Solo si el usuario los activa explícitamente en un nuevo panel **Settings → P
   - **Pinning (`pinned_packages.json`) y Software Packs (`.wingetix` v2):** Guardar el campo `provider` para que un pack `.wingetix` pueda restaurar tanto apps de WinGet como repositorios vigilados de GitHub o paquetes de Scoop/Choco.
   - **i18n y Filtros UI:** Píldoras o badges de origen junto al nombre del paquete y filtro rápido por origen.
 
+---
+
+## 🛡️ 4. HIGIENE DE SEGURIDAD SIN RIESGO DE REGRESIÓN (CodeQL a `0` + Limpieza de DevDependencies)
+* **Estado:** 📝 **VERIFICADO — RIESGO 0% (SIN TOCAR ELECTRON 28 NI ELECTRON-BUILDER 24)**
+* **Criterio de estabilidad:** **Mantener intactos `electron@28.x`, `electron-store@8.x` (CommonJS) y `electron-builder@24.9.x`** para no introducir regresiones en el instalador propio (`original-fs` + `app.asar`), accesos directos `.lnk` en máquinas virtuales limpias ni compatibilidad con Windows 10.
+
+### 🛠️ 4.1 Dejar `Code scanning` (GitHub CodeQL) en `0` alertas (4 ajustes quirúrgicos)
+1. **Alertas #3 y #4 (`main.js` líneas 3021 y 3280 — Falso positivo `'battle.net'`):**
+   - CodeQL confunde `locLower.includes('battle.net')` con una validación de dominio URL web cuando en realidad comprueba la ruta local de carpeta del launcher *Blizzard Battle.net*.
+   - **Solución:** Usar comprobación de segmento de ruta `/[\\/]battle\.net(?:[\\/]|$)/i.test(installLocation)` (más precisa en disco y elimina ambos falsos positivos).
+2. **Alerta #2 (`renderer.js` línea 6243 — `trayIcons.innerHTML` en Software Packs):**
+   - Aunque `escapeHtml()` ya protege `appId` y `appName` en el chip, `cb.getAttribute('data-name')` entra en `renderAppIcon(app)` antes de asignarse a `innerHTML`.
+   - **Solución:** Escapar estrictamente dentro de `renderAppIcon` / construir el chip con nodos DOM limpios.
+3. **Alerta #1 (`i18n.js` línea 1211 — `el.innerHTML = val`):**
+   - Cuando `t(key)` no encuentra una clave, devuelve `key` (`el.getAttribute('data-i18n')`), por lo que CodeQL detecta flujo potencial de atributo DOM hacia `innerHTML`.
+   - **Solución:** Para las 6 claves estáticas con formato HTML (`*_html`), leer exclusivamente del diccionario estático `translations[lang][key]` sin hacer fallback al atributo `key` crudo.
+
+### 🧹 4.2 Limpieza Segura en `package.json` (`devDependencies`)
+- Eliminar `@electron/packager` de `devDependencies` (verificado que **no se usa en ningún script ni build** del proyecto, ya que toda la compilación usa `electron-builder`), reduciendo sub-dependencias transitivas innecesarias en `package-lock.json` con **0 impacto** en la app ni en el instalador.
+
+
 
