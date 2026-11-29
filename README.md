@@ -10,30 +10,20 @@
 
   ### *The Ultimate Visual Control Panel for Windows Software & Modern WinGet GUI*
 
-  [![GitHub Release](https://img.shields.io/github/v/release/joselyky/Wingetix?color=6ee7b7&label=Release&style=for-the-badge)](https://github.com/joselyky/Wingetix/releases/latest)
-  [![GitHub Downloads](https://img.shields.io/github/downloads/joselyky/Wingetix/total?color=38bdf8&label=Downloads&style=for-the-badge&logo=github)](https://github.com/joselyky/Wingetix/releases)
-  [![GitHub Stars](https://img.shields.io/github/stars/joselyky/Wingetix?style=for-the-badge&color=fbbf24&logo=github)](https://github.com/joselyky/Wingetix/stargazers)
-  [![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F70%20Clean-10b981?style=for-the-badge&logo=virustotal&logoColor=white)](https://github.com/joselyky/Wingetix/releases/latest)
-  [![Zero Telemetry](https://img.shields.io/badge/Privacy-Zero%20Ads%20%7C%20Zero%20Telemetry-8b5cf6?style=for-the-badge)](#security-trust--guaranteed-privacy)
-  [![AlternativeTo](https://img.shields.io/badge/AlternativeTo-Vote%20for%20Wingetix-0072C6?style=for-the-badge&logo=alternativeto&logoColor=white)](https://alternativeto.net/software/wingetix/)
-  [![Website](https://img.shields.io/badge/Website-wingetix.com-10b981?style=for-the-badge&logo=googlechrome&logoColor=white)](https://wingetix.com)
-  [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078d4?style=for-the-badge&logo=windows)](https://github.com/joselyky/Wingetix)
-  [![License](https://img.shields.io/badge/License-GPLv3-34d399?style=for-the-badge)](LICENSE)
+  <p align="center">
+    <a href="https://github.com/joselyky/Wingetix/releases/latest"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-download.svg" height="38" alt="Download Wingetix" /></a>&nbsp;&nbsp;
+    <a href="https://wingetix.com"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-website.svg" height="38" alt="Official Website" /></a>&nbsp;&nbsp;
+    <a href="https://alternativeto.net/software/wingetix/"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-alternativeto.svg" height="38" alt="Vote on AlternativeTo" /></a>
+  </p>
 
-  <br />
+  <sub>Windows 10 &amp; 11 (x64) &nbsp;•&nbsp; VirusTotal 0/70 Clean &nbsp;•&nbsp; Zero Ads &amp; Zero Telemetry &nbsp;•&nbsp; GNU GPLv3 Open Source</sub>
 
-  ### Live Project Activity & Maintainer Stats
-
-  <sub>Real-time release downloads, repository activity, and development rhythm updated automatically via GitHub Actions</sub>
+  <br /><br />
 
   <p align="center">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/joselyky/Wingetix/cards/downloads-dark.svg" />
-      <img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/downloads-light.svg" width="420" alt="Wingetix Release Downloads" />
-    </picture>
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/joselyky/Wingetix/cards/summary-dark.svg" />
-      <img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/summary-light.svg" width="420" alt="Wingetix Project & Maintainer Stats" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/joselyky/Wingetix/cards/overview-dark.svg" />
+      <img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/overview-light.svg" width="830" alt="Wingetix Release Downloads and Project Stats" />
     </picture>
   </p>
 

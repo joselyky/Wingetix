@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Generates animated Classic GitHub Dark & Light SVG stat cards
- * (Release Downloads breakdown + Maintainer/Project Summary with Active Days ring)
- * using zero external dependencies and standard GitHub REST/GraphQL APIs.
+ * including a unified side-by-side panoramic overview (overview-dark.svg / overview-light.svg)
+ * and sleek custom vector CTA pill buttons for README.md.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,7 +49,6 @@ function esc(s) {
 }
 
 async function collectData() {
-  // 1. Releases & download breakdown for Wingetix
   const releases = await ghGet(`https://api.github.com/repos/${OWNER}/${REPO}/releases?per_page=100`);
   let totalDownloads = 0;
   let setupDownloads = 0;
@@ -71,7 +70,6 @@ async function collectData() {
     }
   });
 
-  // 2. Public repos stars & issues
   const repos = await ghGet(`https://api.github.com/users/${OWNER}/repos?per_page=100&type=owner`);
   let totalStars = 0;
   for (const r of repos) {
@@ -86,7 +84,6 @@ async function collectData() {
     else issueCountRepo++;
   }
 
-  // Count commits across main repos via Contributors API as reliable fallback
   let fallbackCommits = 0;
   for (const r of repos.filter(x => !x.fork)) {
     try {
@@ -101,7 +98,6 @@ async function collectData() {
     } catch (_) {}
   }
 
-  // 3. GraphQL contribution stats (Year & All-Time + Active Days calendar)
   let commitsYear = fallbackCommits;
   let commitsAll = fallbackCommits;
   let prsYear = prCountRepo;
@@ -117,7 +113,6 @@ async function collectData() {
           totalCommitContributions
           restrictedContributionsCount
           totalPullRequestContributions
-          totalPullRequestReviewContributions
           totalIssueContributions
           contributionCalendar {
             weeks {
@@ -145,7 +140,6 @@ async function collectData() {
     const allDays = (cc.contributionCalendar?.weeks || []).flatMap(w => w.contributionDays || []);
     const todayStr = new Date().toISOString().slice(0, 10);
     const pastDays = allDays.filter(d => d.date <= todayStr);
-    // Calculate active share over the active project window (since first contribution day in the last year)
     const firstActiveIdx = pastDays.findIndex(d => d.contributionCount > 0);
     const windowDays = firstActiveIdx >= 0 ? pastDays.slice(firstActiveIdx) : pastDays;
     const activeDays = windowDays.filter(d => d.contributionCount > 0).length;
@@ -172,59 +166,21 @@ async function collectData() {
   };
 }
 
-function buildDownloadsSvg(d, theme) {
-  const isDark = theme === 'dark';
-  const fg = isDark ? '#f0f6fc' : '#1f2328';
-  const col = isDark ? '#7d8590' : '#656d76';
-  const sec = isDark ? '#9198a1' : '#59636e';
+const DL_ICON = `<path d="M2.75 14A1.75 1.75 0 0 1 1 12.25v-2.5a.75.75 0 0 1 1.5 0v2.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 1.5 0v2.5A1.75 1.75 0 0 1 13.25 14Z"></path><path d="M7.25 7.689V2a.75.75 0 0 1 1.5 0v5.689l1.97-1.969a.749.749 0 1 1 1.06 1.06l-3.25 3.25a.749.749 0 0 1-1.06 0L4.22 6.78a.749.749 0 1 1 1.06-1.06l1.97 1.969Z"></path>`;
+const PKG_ICON = `<path d="M0 1.75C0 .784.784 0 1.75 0h3.5C6.216 0 7 .784 7 1.75v3.5A1.75 1.75 0 0 1 5.25 7H4v4a1 1 0 0 0 1 1h4v-1.25C9 9.784 9.784 9 10.75 9h3.5c.966 0 1.75.784 1.75 1.75v3.5A1.75 1.75 0 0 1 14.25 16h-3.5A1.75 1.75 0 0 1 9 14.25v-.75H5A2.5 2.5 0 0 1 2.5 11V7h-.75A1.75 1.75 0 0 1 0 5.25Zm1.75-.25a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h3.5a.25.25 0 0 0 .25-.25v-3.5a.25.25 0 0 0-.25-.25Zm9 9a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h3.5a.25.25 0 0 0 .25-.25v-3.5a.25.25 0 0 0-.25-.25Z"></path>`;
 
-  const dlIcon = `<path d="M2.75 14A1.75 1.75 0 0 1 1 12.25v-2.5a.75.75 0 0 1 1.5 0v2.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 1.5 0v2.5A1.75 1.75 0 0 1 13.25 14Z"></path><path d="M7.25 7.689V2a.75.75 0 0 1 1.5 0v5.689l1.97-1.969a.749.749 0 1 1 1.06 1.06l-3.25 3.25a.749.749 0 0 1-1.06 0L4.22 6.78a.749.749 0 1 1 1.06-1.06l1.97 1.969Z"></path>`;
-  const pkgIcon = `<path d="M0 1.75C0 .784.784 0 1.75 0h3.5C6.216 0 7 .784 7 1.75v3.5A1.75 1.75 0 0 1 5.25 7H4v4a1 1 0 0 0 1 1h4v-1.25C9 9.784 9.784 9 10.75 9h3.5c.966 0 1.75.784 1.75 1.75v3.5A1.75 1.75 0 0 1 14.25 16h-3.5A1.75 1.75 0 0 1 9 14.25v-.75H5A2.5 2.5 0 0 1 2.5 11V7h-.75A1.75 1.75 0 0 1 0 5.25Zm1.75-.25a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h3.5a.25.25 0 0 0 .25-.25v-3.5a.25.25 0 0 0-.25-.25Zm9 9a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h3.5a.25.25 0 0 0 .25-.25v-3.5a.25.25 0 0 0-.25-.25Z"></path>`;
-
-  const items = [
-    { x: 20,  y: 44,  delay: 200, color: '#10b981', name: 'Wingetix (All)', sub: `${fmt(d.totalDownloads)} downloads`, icon: dlIcon },
-    { x: 205, y: 44,  delay: 270, color: '#38bdf8', name: 'Setup Installer', sub: `${fmt(d.setupDownloads)} downloads`, icon: dlIcon },
-    { x: 20,  y: 90,  delay: 340, color: '#a855f7', name: 'Portable USB', sub: `${fmt(d.portableDownloads)} downloads`, icon: dlIcon },
-    { x: 205, y: 90,  delay: 410, color: '#f59e0b', name: `Latest (${d.latestTag})`, sub: `${fmt(d.latestDownloads)} downloads`, icon: dlIcon },
-    { x: 20,  y: 136, delay: 480, color: '#3178c6', name: 'winget-pkgs', sub: 'winget install wingetix', icon: pkgIcon }
+function getDownloadItems(d) {
+  return [
+    { x: 16,  y: 44,  delay: 180, color: '#10b981', name: 'Wingetix (All)', sub: `${fmt(d.totalDownloads)} downloads`, icon: DL_ICON },
+    { x: 205, y: 44,  delay: 250, color: '#38bdf8', name: 'Setup Installer', sub: `${fmt(d.setupDownloads)} downloads`, icon: DL_ICON },
+    { x: 16,  y: 92,  delay: 320, color: '#a855f7', name: 'Portable USB', sub: `${fmt(d.portableDownloads)} downloads`, icon: DL_ICON },
+    { x: 205, y: 92,  delay: 390, color: '#f59e0b', name: `Latest (${d.latestTag})`, sub: `${fmt(d.latestDownloads)} downloads`, icon: DL_ICON },
+    { x: 16,  y: 140, delay: 460, color: '#3178c6', name: 'winget-pkgs', sub: 'winget install wingetix', icon: PKG_ICON }
   ];
-
-  const rowsSvg = items.map(it => `
-<g transform="translate(${it.x} ${it.y})"><g class="fade" style="animation-delay: ${it.delay}ms"><circle cx="5" cy="8" r="5" fill="${it.color}"/><text x="16" y="13" class="label" style="font-weight: 600;">${esc(it.name)}</text><g class="icon" transform="translate(16 19) scale(0.875)">${it.icon}</g><text x="34" y="30" class="small secondary">${esc(it.sub)}</text></g></g>`).join('');
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="450" height="219" viewBox="0 0 400 195" fill="none" role="img" aria-labelledby="title desc">
-<title id="title">Most downloaded</title>
-<desc id="desc">Wingetix total release downloads: ${d.totalDownloads}</desc>
-<style>
-  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; fill: ${fg}; }
-  .label { font-size: 14px; }
-  .value { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .small { font-size: 12px; }
-  .col { font-size: 11px; fill: ${col}; letter-spacing: 0.04em; }
-  .secondary { fill: ${sec}; }
-  .icon { fill: ${sec}; }
-  .fade { animation: fade 0.45s ease-out both; }
-  @keyframes fade { from { opacity: 0; transform: translateY(4px); } }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
-</style>
-<rect x="0.5" y="0.5" width="399" height="194" rx="6" fill="none" stroke="none"/>
-<text x="20" y="28" class="col">MOST DOWNLOADED</text>${rowsSvg}
-</svg>
-`;
 }
 
-function buildSummarySvg(d, theme) {
-  const isDark = theme === 'dark';
-  const fg = isDark ? '#f0f6fc' : '#1f2328';
-  const col = isDark ? '#7d8590' : '#656d76';
-  const sec = isDark ? '#9198a1' : '#59636e';
-  const ringTrack = isDark ? '#3d444d' : '#d0d7de';
-  const ringStroke = isDark ? '#4493f8' : '#0969da';
-
-  const circumference = 251.33;
-  const offset = +(circumference * (1 - d.activePct / 100)).toFixed(2);
-
-  const rows = [
+function getSummaryRows(d) {
+  return [
     {
       y: 46, fadeDelay: 200, flipDelay: 70, label: 'Commits',
       year: fmt(d.commitsYear), all: fmt(d.commitsAll),
@@ -251,18 +207,36 @@ function buildSummarySvg(d, theme) {
       icon: `<path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Zm0 2.445L6.615 5.5a.75.75 0 0 1-.564.41l-3.097.45 2.24 2.184a.75.75 0 0 1 .216.664l-.528 3.084 2.769-1.456a.75.75 0 0 1 .698 0l2.77 1.456-.53-3.084a.75.75 0 0 1 .216-.664l2.24-2.183-3.096-.45a.75.75 0 0 1-.564-.41L8 2.694Z"></path>`
     }
   ];
+}
 
-  const rowsSvg = rows.map(r => `
-<g transform="translate(0 ${r.y})"><g class="fade" style="animation-delay: ${r.fadeDelay}ms"><g class="icon" transform="translate(20 3) scale(1)">${r.icon}</g><text x="46" y="15" class="label">${esc(r.label)}</text><g class="year" style="animation-delay: ${r.flipDelay}ms"><text x="222" y="15" class="value" text-anchor="end">${esc(r.year)}</text></g><g class="all" style="animation-delay: ${r.flipDelay}ms"><text x="222" y="15" class="value" text-anchor="end">${esc(r.all)}</text></g></g></g>`).join('');
+function buildOverviewSvg(d, theme) {
+  const isDark = theme === 'dark';
+  const fg = isDark ? '#f0f6fc' : '#1f2328';
+  const col = isDark ? '#7d8590' : '#656d76';
+  const sec = isDark ? '#9198a1' : '#59636e';
+  const divider = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(31,35,40,0.12)';
+  const ringTrack = isDark ? '#3d444d' : '#d0d7de';
+  const ringStroke = isDark ? '#4493f8' : '#0969da';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="450" height="219" viewBox="0 0 400 195" fill="none" role="img" aria-labelledby="title desc">
-<title id="title">GitHub stats</title>
-<desc id="desc">Commits: ${d.commitsAll}, Releases: ${d.releasesCount}, Stars: ${d.totalStars}, Active days: ${d.activePct}%</desc>
+  const circumference = 251.33;
+  const offset = +(circumference * (1 - d.activePct / 100)).toFixed(2);
+
+  const dlSvg = getDownloadItems(d).map(it => `
+  <g transform="translate(${it.x} ${it.y})"><g class="fade" style="animation-delay: ${it.delay}ms"><circle cx="5" cy="8" r="5" fill="${it.color}"/><text x="16" y="13" class="label" style="font-weight: 600;">${esc(it.name)}</text><g class="icon" transform="translate(16 19) scale(0.875)">${it.icon}</g><text x="34" y="30" class="small secondary">${esc(it.sub)}</text></g></g>`).join('');
+
+  const sumSvg = getSummaryRows(d).map(r => `
+  <g transform="translate(430 ${r.y})"><g class="fade" style="animation-delay: ${r.fadeDelay}ms"><g class="icon" transform="translate(16 3) scale(1)">${r.icon}</g><text x="42" y="15" class="label">${esc(r.label)}</text><g class="year" style="animation-delay: ${r.flipDelay}ms"><text x="220" y="15" class="value" text-anchor="end">${esc(r.year)}</text></g><g class="all" style="animation-delay: ${r.flipDelay}ms"><text x="220" y="15" class="value" text-anchor="end">${esc(r.all)}</text></g></g></g>`).join('');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="830" height="196" viewBox="0 0 830 196" fill="none" role="img" aria-labelledby="title desc">
+<title id="title">Wingetix Release Downloads and Project Stats</title>
+<desc id="desc">Total downloads: ${d.totalDownloads}, Stars: ${d.totalStars}, Commits: ${d.commitsAll}, Active days: ${d.activePct}%</desc>
 <style>
   text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; fill: ${fg}; }
-  .label { font-size: 14px; }
-  .value { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .col { font-size: 11px; fill: ${col}; letter-spacing: 0.04em; }
+  .label { font-size: 13.5px; }
+  .value { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .small { font-size: 12px; }
+  .col { font-size: 11px; fill: ${col}; letter-spacing: 0.05em; font-weight: 600; }
+  .secondary { fill: ${sec}; }
   .icon { fill: ${sec}; }
   .fade { animation: fade 0.45s ease-out both; }
   .ring { animation: ring 1.2s cubic-bezier(.2,.7,.2,1) 0.2s both; }
@@ -277,20 +251,72 @@ function buildSummarySvg(d, theme) {
   @keyframes all { 0%, 47.67% { transform: scaleY(0); } 50.00%, 95.34% { transform: scaleY(1); } 97.67%, 100% { transform: scaleY(0); } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
-<rect x="0.5" y="0.5" width="399" height="194" rx="6" fill="none" stroke="none"/>
-<g class="year" style="animation-delay: 0ms"><text x="222" y="28" class="col" text-anchor="end">YEAR</text></g><g class="all" style="animation-delay: 0ms"><text x="222" y="28" class="col" text-anchor="end">ALL TIME</text></g><text x="314" y="28" class="col" text-anchor="middle">ACTIVE DAYS</text>${rowsSvg}
-<circle cx="314" cy="112" r="40" stroke="${ringTrack}" stroke-width="7" fill="none"/>
-<circle class="ring" cx="314" cy="112" r="40" stroke="${ringStroke}" stroke-width="7" fill="none" stroke-linecap="round"
-  stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" transform="rotate(-90 314 112)"/>
-<g class="pop"><text x="314" y="119" text-anchor="middle" style="font-size: 20px; font-weight: 700;">${d.activePct}%</text></g>
+<!-- Left Column: Most Downloaded -->
+<text x="16" y="26" class="col">MOST DOWNLOADED</text>${dlSvg}
+
+<!-- Subtle Center Divider -->
+<line x1="412" y1="18" x2="412" y2="180" stroke="${divider}" stroke-width="1" />
+
+<!-- Right Column: Summary & Active Days Ring -->
+<g class="year" style="animation-delay: 0ms"><text x="650" y="26" class="col" text-anchor="end">YEAR</text></g>
+<g class="all" style="animation-delay: 0ms"><text x="650" y="26" class="col" text-anchor="end">ALL TIME</text></g>
+<text x="748" y="26" class="col" text-anchor="middle">ACTIVE DAYS</text>${sumSvg}
+<circle cx="748" cy="112" r="40" stroke="${ringTrack}" stroke-width="7" fill="none"/>
+<circle class="ring" cx="748" cy="112" r="40" stroke="${ringStroke}" stroke-width="7" fill="none" stroke-linecap="round"
+  stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" transform="rotate(-90 748 112)"/>
+<g class="pop"><text x="748" y="119" text-anchor="middle" style="font-size: 19px; font-weight: 700;">${d.activePct}%</text></g>
 </svg>
 `;
 }
 
+function buildActionButtons(latestTag) {
+  const font = `-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif`;
+
+  const btnDownload = `<svg xmlns="http://www.w3.org/2000/svg" width="204" height="38" viewBox="0 0 204 38" role="img" aria-label="Download ${esc(latestTag)}">
+  <defs>
+    <linearGradient id="dlBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.75" y="0.75" width="202.5" height="36.5" rx="8" fill="url(#dlBg)" stroke="#34d399" stroke-opacity="0.45" stroke-width="1"/>
+  <g transform="translate(18, 11)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 10v3a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13v-3"/>
+    <polyline points="4.5 6.5 8 10 11.5 6.5"/>
+    <line x1="8" y1="10" x2="8" y2="1.5"/>
+  </g>
+  <text x="42" y="24" fill="#ffffff" font-family="${font}" font-size="13.5" font-weight="600">Download ${esc(latestTag)}</text>
+</svg>`;
+
+  const btnWebsite = `<svg xmlns="http://www.w3.org/2000/svg" width="174" height="38" viewBox="0 0 174 38" role="img" aria-label="Official Website">
+  <rect x="0.75" y="0.75" width="172.5" height="36.5" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+  <g transform="translate(18, 11)" fill="none" stroke="#6ee7b7" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="8" cy="8" r="6.8"/>
+    <line x1="1.5" y1="8" x2="14.5" y2="8"/>
+    <path d="M8 1.2a10.4 10.4 0 0 1 2.8 6.8 10.4 10.4 0 0 1-2.8 6.8 10.4 10.4 0 0 1-2.8-6.8A10.4 10.4 0 0 1 8 1.2z"/>
+  </g>
+  <text x="42" y="24" fill="#e6edf3" font-family="${font}" font-size="13.5" font-weight="600">wingetix.com</text>
+</svg>`;
+
+  const btnAltTo = `<svg xmlns="http://www.w3.org/2000/svg" width="214" height="38" viewBox="0 0 214 38" role="img" aria-label="Vote on AlternativeTo">
+  <rect x="0.75" y="0.75" width="212.5" height="36.5" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+  <g transform="translate(18, 11)" fill="#38bdf8">
+    <path d="M8 14.2l-1-.9C3.4 10.1 1 7.9 1 5.2 1 3 2.7 1.3 4.9 1.3c1.2 0 2.4.6 3.1 1.5.7-.9 1.9-1.5 3.1-1.5C13.3 1.3 15 3 15 5.2c0 2.7-2.4 4.9-6 8.1l-1 .9z"/>
+  </g>
+  <text x="42" y="24" fill="#e6edf3" font-family="${font}" font-size="13.5" font-weight="600">Vote on AlternativeTo</text>
+</svg>`;
+
+  return { btnDownload, btnWebsite, btnAltTo };
+}
+
 const data = await collectData();
 fs.mkdirSync(OUT_DIR, { recursive: true });
-fs.writeFileSync(path.join(OUT_DIR, 'downloads-dark.svg'), buildDownloadsSvg(data, 'dark'), 'utf8');
-fs.writeFileSync(path.join(OUT_DIR, 'downloads-light.svg'), buildDownloadsSvg(data, 'light'), 'utf8');
-fs.writeFileSync(path.join(OUT_DIR, 'summary-dark.svg'), buildSummarySvg(data, 'dark'), 'utf8');
-fs.writeFileSync(path.join(OUT_DIR, 'summary-light.svg'), buildSummarySvg(data, 'light'), 'utf8');
-console.log('Generated README SVG cards:', JSON.stringify(data));
+fs.writeFileSync(path.join(OUT_DIR, 'overview-dark.svg'), buildOverviewSvg(data, 'dark'), 'utf8');
+fs.writeFileSync(path.join(OUT_DIR, 'overview-light.svg'), buildOverviewSvg(data, 'light'), 'utf8');
+
+const btns = buildActionButtons(data.latestTag);
+fs.writeFileSync(path.join(OUT_DIR, 'btn-download.svg'), btns.btnDownload, 'utf8');
+fs.writeFileSync(path.join(OUT_DIR, 'btn-website.svg'), btns.btnWebsite, 'utf8');
+fs.writeFileSync(path.join(OUT_DIR, 'btn-alternativeto.svg'), btns.btnAltTo, 'utf8');
+
+console.log('Generated panoramic overview & buttons:', JSON.stringify(data));
