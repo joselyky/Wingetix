@@ -60,6 +60,23 @@ winget install wingetix
 
 ---
 
+## 📈 Live Project Activity & Maintainer Stats
+
+Real-time release downloads, repository activity, and development rhythm updated automatically via GitHub Actions:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/joselyky/Wingetix/cards/downloads-dark.svg" />
+    <img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/downloads-light.svg" width="420" alt="Wingetix Release Downloads" />
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/joselyky/Wingetix/cards/summary-dark.svg" />
+    <img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/summary-light.svg" width="420" alt="Wingetix Project & Maintainer Stats" />
+  </picture>
+</p>
+
+---
+
 ## 💡 What is Wingetix?
 
 Microsoft WinGet is powerful, but running PowerShell, remembering command flags, and inspecting silent installer parameters can be intimidating or time-consuming.
