@@ -270,16 +270,20 @@ function buildOverviewSvg(d, theme) {
 }
 
 function measureTextPx(str, fontSize, isMono = false) {
-  if (isMono) return str.length * fontSize * 0.61;
+  if (isMono) return Math.round(str.length * fontSize * 0.615);
   let units = 0;
   for (const ch of str) {
-    if ('ilI1.,:;|! '.includes(ch)) units += 0.31;
-    else if ('mwMW%&@'.includes(ch)) units += 0.86;
-    else if ('ABCDEFGHJKLNOPQRSTUVXYZ023456789'.includes(ch)) units += 0.65;
-    else if ('frt()/-'.includes(ch)) units += 0.41;
+    if (ch === ' ') units += 0.30;
+    else if ('ilI1.,:;|!'.includes(ch)) units += 0.28;
+    else if ('mwMW'.includes(ch)) units += 0.88;
+    else if ('%&@'.includes(ch)) units += 0.85;
+    else if ('ABCDEFGHJKLNOPQRSTUVXYZ'.includes(ch)) units += 0.68;
+    else if ('023456789+'.includes(ch)) units += 0.60;
+    else if ('frt()/-'.includes(ch)) units += 0.39;
     else units += 0.56;
   }
-  return units * fontSize;
+  // 1.04 factor matches Chromium DirectWrite Segoe UI Semibold (font-weight: 600)
+  return Math.round(units * fontSize * 1.04);
 }
 
 function makeCenteredPillSvg({
@@ -287,7 +291,7 @@ function makeCenteredPillSvg({
   iconPaths,
   height = 36,
   rx = 8,
-  padX = 16,
+  padX = 18,
   gap = 8,
   iconBox = 16,
   fontSize = 13,
@@ -303,11 +307,12 @@ function makeCenteredPillSvg({
     : `-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif`;
   const textW = measureTextPx(label, fontSize, isMono);
   const contentW = iconBox + gap + textW;
-  const width = Math.round(contentW + padX * 2);
-  const startX = +((width - contentW) / 2).toFixed(1);
+  const width = Math.round(padX * 2 + contentW);
+  const iconX = padX;
   const iconY = +((height - iconBox) / 2).toFixed(1);
-  const textCenterX = +(startX + iconBox + gap + textW / 2).toFixed(1);
-  const textCenterY = +(height / 2 + 0.5).toFixed(1);
+  const textX = padX + iconBox + gap;
+  // Optical vertical center for cap-height (avoids descender upward bias)
+  const textBaselineY = +(height / 2 + fontSize * 0.35).toFixed(1);
 
   const defs = bgGrad
     ? `<defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${bgGrad[0]}"/><stop offset="100%" stop-color="${bgGrad[1]}"/></linearGradient></defs>`
@@ -317,8 +322,8 @@ function makeCenteredPillSvg({
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">
   ${defs}
   <rect x="0.75" y="0.75" width="${width - 1.5}" height="${height - 1.5}" rx="${rx}" fill="${fillAttr}" stroke="${stroke}" stroke-opacity="${strokeOpacity}" stroke-width="1.1"/>
-  <g transform="translate(${startX}, ${iconY})">${iconPaths}</g>
-  <text x="${textCenterX}" y="${textCenterY}" fill="${textColor}" font-family="${font}" font-size="${fontSize}" font-weight="600" text-anchor="middle" dominant-baseline="central">${esc(label)}</text>
+  <g transform="translate(${iconX}, ${iconY})">${iconPaths}</g>
+  <text x="${textX}" y="${textBaselineY}" textLength="${textW}" lengthAdjust="spacing" fill="${textColor}" font-family="${font}" font-size="${fontSize}" font-weight="600">${esc(label)}</text>
 </svg>`;
 }
 
@@ -326,48 +331,52 @@ function buildActionButtons(latestTag) {
   const btnDownload = makeCenteredPillSvg({
     label: `Download ${latestTag}`,
     height: 36,
-    padX: 16,
+    padX: 18,
+    gap: 8,
     fontSize: 13,
     bgGrad: ['#10b981', '#059669'],
     stroke: '#34d399',
     strokeOpacity: '0.5',
     textColor: '#ffffff',
-    iconPaths: `<g fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 10v3a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13v-3"/><polyline points="4.5 6.5 8 10 11.5 6.5"/><line x1="8" y1="10" x2="8" y2="1.5"/></g>`
+    iconPaths: `<g fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 10v3a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 13v-3"/><polyline points="4.5 6.5 8 10 11.5 6.5"/><line x1="8" y1="10" x2="8" y2="1.5"/></g>`
   });
 
   const btnDocs = makeCenteredPillSvg({
     label: 'Docs & Guides',
     height: 36,
-    padX: 15,
+    padX: 18,
+    gap: 8,
     fontSize: 13,
     stroke: '#30363d',
-    iconPaths: `<g fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2.5h4.2a2 2 0 0 1 2 2v9.3a1.5 1.5 0 0 0-1.5-1.5H2.5z"/><path d="M13.5 2.5H9.3a2 2 0 0 0-2 2v9.3a1.5 1.5 0 0 1 1.5-1.5h4.7z"/></g>`
+    iconPaths: `<g fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 2.5h4.8a2 2 0 0 1 1.7 1.8v9.5a1.5 1.5 0 0 0-1.5-1.3H1.5z"/><path d="M14.5 2.5H9.7A2 2 0 0 0 8 4.3v9.5a1.5 1.5 0 0 1 1.5-1.3h5z"/></g>`
   });
 
   const btnWebsite = makeCenteredPillSvg({
     label: 'wingetix.com',
     height: 36,
-    padX: 15,
+    padX: 18,
+    gap: 8,
     fontSize: 13,
     stroke: '#30363d',
-    iconPaths: `<g fill="none" stroke="#6ee7b7" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.6"/><line x1="1.6" y1="8" x2="14.4" y2="8"/><path d="M8 1.4a10.2 10.2 0 0 1 2.7 6.6 10.2 10.2 0 0 1-2.7 6.6 10.2 10.2 0 0 1-2.7-6.6A10.2 10.2 0 0 1 8 1.4z"/></g>`
+    iconPaths: `<g fill="none" stroke="#6ee7b7" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.8"/><line x1="1.4" y1="8" x2="14.6" y2="8"/><path d="M8 1.2a10.4 10.4 0 0 1 2.8 6.8 10.4 10.4 0 0 1-2.8 6.8 10.4 10.4 0 0 1-2.8-6.8A10.4 10.4 0 0 1 8 1.2z"/></g>`
   });
 
   const btnAltTo = makeCenteredPillSvg({
     label: 'Vote on AlternativeTo',
     height: 36,
-    padX: 15,
+    padX: 18,
+    gap: 8,
     fontSize: 13,
     stroke: '#30363d',
-    iconPaths: `<g fill="#38bdf8"><path d="M8 14l-1-.9C3.4 9.9 1.2 7.8 1.2 5.2 1.2 3.1 2.8 1.5 4.9 1.5c1.2 0 2.3.6 3.1 1.5.8-.9 1.9-1.5 3.1-1.5 2.1 0 3.7 1.6 3.7 3.7 0 2.6-2.2 4.7-5.8 7.9L8 14z"/></g>`
+    iconPaths: `<g fill="#38bdf8"><path d="M8 14.2l-1-.9C3.4 10 1 7.9 1 5.2 1 3 2.7 1.4 4.9 1.4c1.2 0 2.3.6 3.1 1.5.8-.9 1.9-1.5 3.1-1.5C13.3 1.4 15 3 15 5.2c0 2.7-2.4 4.8-6 8.1l-1 .9z"/></g>`
   });
 
-  // Row 2: Compact, centered technical info pills
+  // Row 2 & 3: Compact, pixel-centered technical info pills
   const pillPlatform = makeCenteredPillSvg({
-    label: 'Windows 10 & 11',
+    label: 'Windows 10 & 11 (x64)',
     height: 28,
     rx: 14,
-    padX: 12,
+    padX: 13,
     gap: 6,
     iconBox: 14,
     fontSize: 11.5,
@@ -381,7 +390,7 @@ function buildActionButtons(latestTag) {
     label: 'winget install wingetix',
     height: 28,
     rx: 14,
-    padX: 12,
+    padX: 13,
     gap: 6,
     iconBox: 14,
     fontSize: 11.2,
@@ -390,49 +399,77 @@ function buildActionButtons(latestTag) {
     strokeOpacity: '0.65',
     textColor: '#6ee7b7',
     isMono: true,
-    iconPaths: `<g fill="none" stroke="#6ee7b7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 4 6 7.5 2 11"/><line x1="7.5" y1="11" x2="12.5" y2="11"/></g>`
+    iconPaths: `<g fill="none" stroke="#6ee7b7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5 4 5.5 7.5 1.5 11"/><line x1="7" y1="11" x2="12.5" y2="11"/></g>`
+  });
+
+  const pillCatalog = makeCenteredPillSvg({
+    label: '12,000+ Official Apps',
+    height: 28,
+    rx: 14,
+    padX: 13,
+    gap: 6,
+    iconBox: 14,
+    fontSize: 11.5,
+    bgFill: '#0d1117',
+    stroke: '#30363d',
+    textColor: '#c9d1d9',
+    iconPaths: `<g fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 1.2L12.5 4v6L7 12.8 1.5 10V4L7 1.2z"/><polyline points="1.5 4 7 7 12.5 4"/><line x1="7" y1="7" x2="7" y2="12.8"/></g>`
+  });
+
+  const pillPortable = makeCenteredPillSvg({
+    label: 'Setup + Zero-Footprint USB',
+    height: 28,
+    rx: 14,
+    padX: 13,
+    gap: 6,
+    iconBox: 14,
+    fontSize: 11.5,
+    bgFill: '#0d1117',
+    stroke: '#30363d',
+    textColor: '#c9d1d9',
+    iconPaths: `<g fill="none" stroke="#6ee7b7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="7" height="8" rx="1.2"/><path d="M5 4.5V2h4v2.5"/></g>`
   });
 
   const pillVirusTotal = makeCenteredPillSvg({
-    label: 'VirusTotal 0/70',
+    label: 'VirusTotal 0/70 Clean',
     height: 28,
     rx: 14,
-    padX: 12,
+    padX: 13,
     gap: 6,
     iconBox: 14,
     fontSize: 11.5,
     bgFill: '#0d1117',
     stroke: '#30363d',
     textColor: '#c9d1d9',
-    iconPaths: `<g fill="none" stroke="#10b981" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 1.2l5.2 2v3.6c0 3.4-2.2 5.6-5.2 6.4-3-.8-5.2-3-5.2-6.4V3.2L7 1.2z"/><polyline points="4.7 7.1 6.3 8.7 9.5 5.4"/></g>`
+    iconPaths: `<g fill="none" stroke="#10b981" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 1.2l5.4 2v3.6c0 3.4-2.3 5.6-5.4 6.4-3.1-.8-5.4-3-5.4-6.4V3.2L7 1.2z"/><polyline points="4.6 7.1 6.3 8.7 9.6 5.4"/></g>`
   });
 
   const pillPrivacy = makeCenteredPillSvg({
-    label: 'Zero Telemetry',
+    label: 'Zero Ads & Telemetry',
     height: 28,
     rx: 14,
-    padX: 12,
+    padX: 13,
     gap: 6,
     iconBox: 14,
     fontSize: 11.5,
     bgFill: '#0d1117',
     stroke: '#30363d',
     textColor: '#c9d1d9',
-    iconPaths: `<g fill="none" stroke="#c084fc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6.2" width="9" height="6.5" rx="1.5"/><path d="M4.5 6.2V4.3a2.5 2.5 0 0 1 5 0v1.9"/></g>`
+    iconPaths: `<g fill="none" stroke="#c084fc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6.2" width="10" height="6.5" rx="1.5"/><path d="M4.5 6.2V4.3a2.5 2.5 0 0 1 5 0v1.9"/></g>`
   });
 
   const pillLicense = makeCenteredPillSvg({
-    label: 'GPLv3 License',
+    label: 'GNU GPLv3 License',
     height: 28,
     rx: 14,
-    padX: 12,
+    padX: 13,
     gap: 6,
     iconBox: 14,
     fontSize: 11.5,
     bgFill: '#0d1117',
     stroke: '#30363d',
     textColor: '#c9d1d9',
-    iconPaths: `<g fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 1.5v11"/><path d="M2.5 4h9"/><path d="M2.5 4L1 8h3L2.5 4z"/><path d="M11.5 4L10 8h3l-1.5-4z"/><line x1="4.5" y1="12.5" x2="9.5" y2="12.5"/></g>`
+    iconPaths: `<g fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 1.5v11"/><path d="M2 4h10"/><path d="M2.2 4L0.8 8h2.8L2.2 4z"/><path d="M11.8 4l-1.4 4h2.8l-1.4-4z"/><line x1="4.5" y1="12.5" x2="9.5" y2="12.5"/></g>`
   });
 
   return {
@@ -442,6 +479,8 @@ function buildActionButtons(latestTag) {
     btnAltTo,
     pillPlatform,
     pillWinget,
+    pillCatalog,
+    pillPortable,
     pillVirusTotal,
     pillPrivacy,
     pillLicense
@@ -460,6 +499,8 @@ fs.writeFileSync(path.join(OUT_DIR, 'btn-website.svg'), btns.btnWebsite, 'utf8')
 fs.writeFileSync(path.join(OUT_DIR, 'btn-alternativeto.svg'), btns.btnAltTo, 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'pill-platform.svg'), btns.pillPlatform, 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'pill-winget.svg'), btns.pillWinget, 'utf8');
+fs.writeFileSync(path.join(OUT_DIR, 'pill-catalog.svg'), btns.pillCatalog, 'utf8');
+fs.writeFileSync(path.join(OUT_DIR, 'pill-portable.svg'), btns.pillPortable, 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'pill-virustotal.svg'), btns.pillVirusTotal, 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'pill-privacy.svg'), btns.pillPrivacy, 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'pill-license.svg'), btns.pillLicense, 'utf8');

@@ -11,26 +11,31 @@
   ### *The Ultimate Visual Control Panel for Windows Software & Modern WinGet GUI*
 
   <p align="center">
-    <a href="https://github.com/joselyky/Wingetix/releases/latest"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-download.svg" height="36" alt="Download Wingetix" /></a>&nbsp;
-    <a href="https://wingetix.com/docs.html"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-docs.svg" height="36" alt="Documentation and Guides" /></a>&nbsp;
-    <a href="https://wingetix.com"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-website.svg" height="36" alt="Official Website" /></a>&nbsp;
-    <a href="https://alternativeto.net/software/wingetix/"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-alternativeto.svg" height="36" alt="Vote on AlternativeTo" /></a>
+    <a href="https://github.com/joselyky/Wingetix/releases/latest"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-download.svg?v=3" height="36" alt="Download Wingetix" /></a>&nbsp;
+    <a href="https://wingetix.com/docs.html"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-docs.svg?v=3" height="36" alt="Documentation and Guides" /></a>&nbsp;
+    <a href="https://wingetix.com"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-website.svg?v=3" height="36" alt="Official Website" /></a>&nbsp;
+    <a href="https://alternativeto.net/software/wingetix/"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-alternativeto.svg?v=3" height="36" alt="Vote on AlternativeTo" /></a>
   </p>
 
   <p align="center">
-    <a href="#system-requirements"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-platform.svg" height="28" alt="Windows 10 and 11" /></a>&nbsp;
-    <a href="#quick-install-via-windows-terminal"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-winget.svg" height="28" alt="winget install wingetix" /></a>&nbsp;
-    <a href="#security-trust--guaranteed-privacy"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-virustotal.svg" height="28" alt="VirusTotal 0/70 Clean" /></a>&nbsp;
-    <a href="#security-trust--guaranteed-privacy"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-privacy.svg" height="28" alt="Zero Telemetry" /></a>&nbsp;
-    <a href="LICENSE"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-license.svg" height="28" alt="GPLv3 License" /></a>
+    <a href="#system-requirements"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-platform.svg?v=3" height="28" alt="Windows 10 and 11" /></a>&nbsp;
+    <a href="#quick-install-via-windows-terminal"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-winget.svg?v=3" height="28" alt="winget install wingetix" /></a>&nbsp;
+    <a href="#key-features"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-catalog.svg?v=3" height="28" alt="12,000+ Official Apps" /></a>&nbsp;
+    <a href="#download--installation"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-portable.svg?v=3" height="28" alt="Setup and Zero-Footprint USB" /></a>
+  </p>
+
+  <p align="center">
+    <a href="#security-trust--guaranteed-privacy"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-virustotal.svg?v=3" height="28" alt="VirusTotal 0/70 Clean" /></a>&nbsp;
+    <a href="#security-trust--guaranteed-privacy"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-privacy.svg?v=3" height="28" alt="Zero Ads and Telemetry" /></a>&nbsp;
+    <a href="LICENSE"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-license.svg?v=3" height="28" alt="GNU GPLv3 License" /></a>
   </p>
 
   <br />
 
   <p align="center">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/joselyky/Wingetix/cards/overview-dark.svg" />
-      <img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/overview-light.svg" width="830" alt="Wingetix Release Downloads and Project Stats" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/joselyky/Wingetix/cards/overview-dark.svg?v=3" />
+      <img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/overview-light.svg?v=3" width="830" alt="Wingetix Release Downloads and Project Stats" />
     </picture>
   </p>
 
