@@ -11,14 +11,21 @@
   ### *The Ultimate Visual Control Panel for Windows Software & Modern WinGet GUI*
 
   <p align="center">
-    <a href="https://github.com/joselyky/Wingetix/releases/latest"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-download.svg" height="38" alt="Download Wingetix" /></a>&nbsp;&nbsp;
-    <a href="https://wingetix.com"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-website.svg" height="38" alt="Official Website" /></a>&nbsp;&nbsp;
-    <a href="https://alternativeto.net/software/wingetix/"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-alternativeto.svg" height="38" alt="Vote on AlternativeTo" /></a>
+    <a href="https://github.com/joselyky/Wingetix/releases/latest"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-download.svg" height="36" alt="Download Wingetix" /></a>&nbsp;
+    <a href="https://wingetix.com/docs.html"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-docs.svg" height="36" alt="Documentation and Guides" /></a>&nbsp;
+    <a href="https://wingetix.com"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-website.svg" height="36" alt="Official Website" /></a>&nbsp;
+    <a href="https://alternativeto.net/software/wingetix/"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-alternativeto.svg" height="36" alt="Vote on AlternativeTo" /></a>
   </p>
 
-  <sub>Windows 10 &amp; 11 (x64) &nbsp;•&nbsp; VirusTotal 0/70 Clean &nbsp;•&nbsp; Zero Ads &amp; Zero Telemetry &nbsp;•&nbsp; GNU GPLv3 Open Source</sub>
+  <p align="center">
+    <a href="#system-requirements"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-platform.svg" height="28" alt="Windows 10 and 11" /></a>&nbsp;
+    <a href="#quick-install-via-windows-terminal"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-winget.svg" height="28" alt="winget install wingetix" /></a>&nbsp;
+    <a href="#security-trust--guaranteed-privacy"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-virustotal.svg" height="28" alt="VirusTotal 0/70 Clean" /></a>&nbsp;
+    <a href="#security-trust--guaranteed-privacy"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-privacy.svg" height="28" alt="Zero Telemetry" /></a>&nbsp;
+    <a href="LICENSE"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/pill-license.svg" height="28" alt="GPLv3 License" /></a>
+  </p>
 
-  <br /><br />
+  <br />
 
   <p align="center">
     <picture>
