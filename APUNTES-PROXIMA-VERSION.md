@@ -238,5 +238,40 @@ Solo si el usuario los activa explícitamente en un nuevo panel **Settings → P
 ### 🧹 4.2 Limpieza Segura en `package.json` (`devDependencies`)
 - Eliminar `@electron/packager` de `devDependencies` (verificado que **no se usa en ningún script ni build** del proyecto, ya que toda la compilación usa `electron-builder`), reduciendo sub-dependencias transitivas innecesarias en `package-lock.json` con **0 impacto** en la app ni en el instalador.
 
+---
+
+## 🔍 5. AUDITORÍA EXTERNA `AreWeCleanYet` (`r/foss`) — Seguridad del Updater, Portabilidad Real y Papelera Segura
+* **Estado:** 📝 **AUDITADO EN CÓDIGO — MEJORAS DE ALTA CALIDAD PARA v1.2.1 / v1.3.0**
+* **Referencia:** Revisión técnica del código fuente realizada por el catálogo independiente [`arewecleanyet.org/apps/wingetix/`](https://arewecleanyet.org/apps/wingetix/) en `r/foss` (*30/11/2026*).
+
+### 🛡️ 5.1 Deep Uninstaller v2: Papelera de Reciclaje por Defecto (`SendToRecycleBin`)
+- **Problema detectado:** Los Puntos de Restauración VSS de Windows protegen binarios del sistema y el Registro, pero **no restauran carpetas de datos borradas en `%APPDATA%` / `%LOCALAPPDATA%`**. Usar `Remove-Item -Recurse -Force` hace que cualquier falso positivo heurístico entre millones de apps sea irreversible.
+- **Solución a implementar (`main.js` + UI modal):**
+  1. Cambiar la acción por defecto al limpiar carpetas residuales para enviarlas a la **Papelera de Reciclaje nativa de Windows** (`[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, 'OnlyErrorDialogs', 'SendToRecycleBin')`), dejando el borrado permanente como una casilla opcional explícita.
+  2. Reforzar la heurística separando visualmente en el *Residual Preview* las **coincidencias exactas** (`InstallLocation` / clave `Uninstall\<ID>`) de las **coincidencias heurísticas en `AppData`** para revisión clara del usuario.
+
+### 🔌 5.2 Modo Portátil USB: Corregir 2 Fugas al Host y Terminología Honesta
+- **Fugas reales detectadas en `main.js`:**
+  1. `main.js` línea 3460: `$backupDir = Join-Path $env:LOCALAPPDATA "Wingetix\RegistryBackups"` escribía respaldos `.reg` en el disco del PC anfitrión incluso en modo Portable → **redirigir a `path.join(PORTABLE_DATA_DIR, 'RegistryBackups')`** cuando `IS_PORTABLE_MODE === true`.
+  2. `main.js` línea 4674: `downloadUpdateAsset` descargaba actualizaciones en `path.join(os.tmpdir(), 'WingetixUpdate')` → **redirigir a `path.join(PORTABLE_DATA_DIR, 'updates')`** en modo Portable y limpiar tras aplicar.
+- **Precisión terminológica (`README.md` + Web):**
+  - Sustituir el término forense *"Zero-Footprint"* (ya que el propio kernel de Windows siempre registra ejecución en `Prefetch`, `ShimCache/AmCache`, `Event Logs` y `USN Journal`) por **"Portable Configuration Mode (`.\data\`)"** / **"Self-Contained Portable Mode (No `%APPDATA%` clutter)"**.
+
+### 🔐 5.3 Endurecimiento Criptográfico del Auto-Updater (`main.js` líneas 4630–4806)
+- **Problemas detectados:**
+  1. `downloadUpdateAsset` descargaba el `.exe` por HTTPS sin verificar su hash **SHA-256** antes de lanzarlo.
+  2. `ipcMain.handle('app:install-update', (_event, filePath) => ...)` recibía `filePath` desde el renderer en lugar de enlazar la ejecución exclusivamente al archivo verificado en memoria del proceso principal.
+- **Soluciones a implementar:**
+  1. **Validación estricta de origen + Checksum SHA-256 obligatorio:** Permitir descargas únicamente desde `https://github.com/joselyky/Wingetix/releases/download/...`, leer el digest SHA-256 oficial del Release (`asset.digest` de la API de GitHub y/o archivo `SHA256SUMS.txt` adjunto al Release), calcular `crypto.createHash('sha256')` sobre el archivo descargado y **abortar borrando el archivo si no coincide bit a bit**.
+  2. **Vinculación interna en `main.js`:** Guardar `lastVerifiedUpdateFile` en el ámbito privado de `main.js` (ignorando rutas arbitrarias enviadas por IPC en `app:install-update`).
+  3. **Compilación reproducible en GitHub Actions + Firma Authenticode gratuita (Medio plazo):** Añadir workflow `.github/workflows/release.yml` para compilar los binarios públicamente desde GitHub Actions generando `SHA256SUMS.txt` automático, y solicitar certificado Authenticode Open Source gratuito mediante [**SignPath Foundation**](https://about.signpath.io/product/open-source).
+
+### 🏷️ 5.4 Claridad en Publicidad Web y Pulido de Marca (`TRADEMARK.md` + `wingetix.com`)
+1. **"Zero In-App Ads or Telemetry":** Especificar explícitamente *"Zero In-App Ads or Telemetry"* en `README.md` y en la web para distinguir con total transparencia la aplicación de escritorio (100 % libre de anuncios y telemetría) del sitio web informativo `wingetix.com` (que incluye Google AdSense con banner de consentimiento GDPR).
+2. **Armonización visual y de tono en `TRADEMARK.md` y Hero de `wingetix.com`:**
+   - En `wingetix.com` (`index.html`), unificar el estilo tipográfico del título **`Wingetix`** para que se lea como un nombre propio indivisible en lugar de separar visualmente `Winget` (blanco) + `ix` (verde).
+   - En `TRADEMARK.md`, explicitar desde el primer párrafo que *WinGet* es marca de Microsoft Corporation y que el único propósito de proteger el nombre compuesto *"Wingetix"* y el logotipo orbital es **evitar mirrors maliciosos e instaladores falsos con malware/adware** que suplanten las descargas oficiales.
+
+
 
 
