@@ -4410,6 +4410,42 @@ async function resolveNvidiaProductIds(gpuName) {
   return null;
 }
 
+function stripReleaseHtmlToPlainLines(htmlInput) {
+  let out = '';
+  let inTag = false;
+  let tagBuf = '';
+  for (let i = 0; i < htmlInput.length; i++) {
+    const ch = htmlInput[i];
+    if (ch === '<') {
+      inTag = true;
+      tagBuf = '';
+      continue;
+    }
+    if (ch === '>') {
+      if (inTag) {
+        const tName = tagBuf.trim().toLowerCase().split(/[\s/]/)[0];
+        const isClosingBlock = /^\/(p|div|b|strong|li|ul)$/.test(tagBuf.trim().toLowerCase());
+        if (tName === 'li' || tName === 'br' || isClosingBlock) {
+          out += '\n';
+        }
+        inTag = false;
+        tagBuf = '';
+      }
+      continue;
+    }
+    if (inTag) {
+      if (tagBuf.length < 24) tagBuf += ch;
+    } else {
+      out += ch;
+    }
+  }
+  const entityMap = { nbsp: ' ', quot: '"', '#39': "'", apos: "'", amp: '&' };
+  return out.replace(/&(nbsp|quot|#39|apos|amp);/gi, (_m, name) => {
+    const key = String(name).toLowerCase();
+    return Object.prototype.hasOwnProperty.call(entityMap, key) ? entityMap[key] : _m;
+  });
+}
+
 function parseNvidiaReleaseHighlights(rawReleaseNotes, lang = 'en') {
   if (!rawReleaseNotes) return [];
   let decoded = String(rawReleaseNotes);
@@ -4417,17 +4453,7 @@ function parseNvidiaReleaseHighlights(rawReleaseNotes, lang = 'en') {
     decoded = decodeURIComponent(decoded);
   } catch (_) {}
 
-  const cleanText = decoded
-    .replace(/<li[^>]*>/gi, '\n• ')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>|<\/div>|<\/b>|<\/strong>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>');
+  const cleanText = stripReleaseHtmlToPlainLines(decoded);
 
   const lines = cleanText
     .split(/\r?\n/)
