@@ -1,6 +1,6 @@
 {
   "name": "wingetix",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Panel de control para gestionar actualizaciones de software via winget",
   "main": "main.js",
   "author": "Wingetix",
@@ -14,7 +14,6 @@
     "electron-store": "^8.1.0"
   },
   "devDependencies": {
-    "@electron/packager": "^20.0.0",
     "cross-env": "^7.0.3",
     "electron": "^28.0.0",
     "electron-builder": "^24.9.1"

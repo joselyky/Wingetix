@@ -2,7 +2,9 @@
 
 **Copyright © 2026 Jose Antonio Baeza Pineda (`@joselyky`).**
 
-While the source code of **Wingetix** is licensed under the **GNU General Public License v3.0 (GPLv3)**, **the GPLv3 expressly does NOT grant any rights to use the trademarks, service marks, logos, brand assets, or visual trade dress of the Wingetix project**.
+> **Microsoft Trademark Disclaimer & Anti-Malware Purpose:** *WinGet* (*Windows Package Manager*) and *Windows* are trademarks of **Microsoft Corporation**. **Wingetix** is an independent, community-developed open-source graphical interface and is not affiliated with or endorsed by Microsoft Corporation. The sole purpose of protecting the composite **"Wingetix"** name and orbital logo below is **user safety**: preventing malicious third-party mirrors, typosquatting domains, and trojanized/adware-bundled fake installers from impersonating official releases.
+
+While the source code of **Wingetix** is licensed under the **GNU General Public License v3.0 (GPLv3)**, **the GPLv3 expressly does NOT grant any rights to use the composite "Wingetix" wordmark, logos, brand assets, or visual trade dress of the Wingetix project**.
 
 Pursuant to **Section 7 ("Additional Terms") of the GNU General Public License v3.0**, the copyright holder supplements the terms of the GPLv3 with the following binding conditions:
 

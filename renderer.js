@@ -6,6 +6,9 @@
 
 'use strict';
 
+// Dynamic i18n helper (falls back to key if i18n not ready)
+const T = (key, params) => (window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t(key, params) : key;
+
 // ─── DOM References ────────────────────────────────────────────────────────────
 const btnScan            = document.getElementById('btn-scan');
 const btnUpdateSelected  = document.getElementById('btn-update-selected');
@@ -114,6 +117,9 @@ async function init() {
   initAppUpdater();
   await loadPinnedPackages();
   await loadSystemInfo();
+  setTimeout(() => {
+    checkBackgroundGpuDriverStatus().catch(() => {});
+  }, 2200);
 }
 
 // ─── Language & Internationalization Controls ────────────────────────────────
@@ -506,7 +512,7 @@ function bindQueueEvents() {
         btnCancelOperation.disabled = true;
         if (btnCancelOperationText) btnCancelOperationText.textContent = (window.i18n && window.i18n.t) ? window.i18n.t('status_cancelling') : 'Cancelando...';
         showToast((window.i18n && window.i18n.t) ? window.i18n.t('status_cancelling') : 'Cancelando actualizaciones...', 'warning');
-        setStatusBar('Cancelando operación...', 'Deteniendo procesos de actualización...', null, 'error');
+        setStatusBar(T('status_cancelling_op'), T('status_cancelling_upgrade_sub'), null, 'error');
         if (window.electronAPI && window.electronAPI.cancelUpgrade) {
           window.electronAPI.cancelUpgrade();
         }
@@ -515,7 +521,7 @@ function bindQueueEvents() {
         btnCancelOperation.disabled = true;
         if (btnCancelOperationText) btnCancelOperationText.textContent = (window.i18n && window.i18n.t) ? window.i18n.t('status_cancelling') : 'Cancelando...';
         showToast((window.i18n && window.i18n.t) ? window.i18n.t('status_cancelling') : 'Cancelando desinstalación...', 'warning');
-        setStatusBar('Cancelando operación...', 'Deteniendo desinstalador y omitiendo siguientes...', null, 'error');
+        setStatusBar(T('status_cancelling_op'), T('status_cancelling_uninstall_sub'), null, 'error');
         if (window.electronAPI && window.electronAPI.cancelUninstall) {
           window.electronAPI.cancelUninstall();
         }
@@ -549,7 +555,7 @@ function bindQueueEvents() {
 
   if (window.electronAPI && window.electronAPI.onQueueCancel) {
     window.electronAPI.onQueueCancel(data => {
-      cancelAllQueueItems(data?.message || 'Cancelado por el usuario');
+      cancelAllQueueItems(data?.message || T('queue_msg_cancelled_user'));
     });
   }
 }
@@ -580,7 +586,7 @@ function hideCancelButton() {
   currentActiveOperation = null;
 }
 
-function cancelAllQueueItems(msg = 'Cancelado por el usuario') {
+function cancelAllQueueItems(msg = T('queue_msg_cancelled_user')) {
   if (!currentQueueItems) return;
   currentQueueItems.forEach(item => {
     if (!sessionCompletedPkgIds.has(item.id)) {
@@ -606,10 +612,10 @@ function initQueueUI(items) {
   queueDrawer.classList.remove('collapsed');
   if (btnStatusQueueToggle) {
     btnStatusQueueToggle.classList.remove('hidden');
-    if (statusQueueLabel) statusQueueLabel.textContent = `Cola: 0/${items.length}`;
+    if (statusQueueLabel) statusQueueLabel.textContent = T('queue_status_counter', { done: 0, total: items.length });
   }
   if (queueSummaryText) {
-    queueSummaryText.textContent = `0 de ${items.length} completados`;
+    queueSummaryText.textContent = T('queue_summary_completed', { done: 0, total: items.length });
   }
   if (queueGlobalStat) {
     queueGlobalStat.classList.remove('hidden');
@@ -624,8 +630,8 @@ function initQueueUI(items) {
     const iconHtml = renderAppIcon(item);
 
     const verHtml = item.version
-      ? `v${sanitize(item.version)} <span class="ver-arrow">→</span> <span class="ver-target">v${sanitize(item.available || 'nueva')}</span>`
-      : `<span class="ver-target">v${sanitize(item.available || 'nueva')}</span>`;
+      ? `v${sanitize(item.version)} <span class="ver-arrow">→</span> <span class="ver-target">v${sanitize(item.available || T('queue_ver_latest'))}</span>`
+      : `<span class="ver-target">v${sanitize(item.available || T('queue_ver_latest'))}</span>`;
 
     card.innerHTML = `
       <div class="queue-item-header">
@@ -637,7 +643,7 @@ function initQueueUI(items) {
           </div>
         </div>
         <div id="queue-badge-${safeId}" class="queue-status-badge badge-pending">
-          <span class="status-badge-text">En cola</span>
+          <span class="status-badge-text">${T('queue_badge_queued')}</span>
         </div>
       </div>
       <div class="queue-progress-track">
@@ -671,17 +677,17 @@ function initQueueUI(items) {
 
       if (action === 'admin') {
         if (sessionCompletedPkgIds) sessionCompletedPkgIds.delete(pkg.id);
-        showToast(`Solicitando autorización de Administrador para ${pkg.name || pkg.id}...`, 'info');
+        showToast(T('toast_queue_requesting_admin', { name: pkg.name || pkg.id }), 'info');
         window.electronAPI.upgradePackageElevated(pkg);
       } else if (action === 'kill-retry') {
         if (sessionCompletedPkgIds) sessionCompletedPkgIds.delete(pkg.id);
-        showToast(`Cerrando procesos de ${pkg.name || pkg.id}...`, 'info');
+        showToast(T('toast_queue_closing_app', { name: pkg.name || pkg.id }), 'info');
         await window.electronAPI.killProcess(pkg.id);
-        showToast(`Reintentando actualización de ${pkg.name || pkg.id}...`, 'info');
+        showToast(T('toast_queue_retrying', { name: pkg.name || pkg.id }), 'info');
         window.electronAPI.upgradePackages([pkg]);
       } else if (action === 'retry') {
         if (sessionCompletedPkgIds) sessionCompletedPkgIds.delete(pkg.id);
-        showToast(`Reintentando actualización de ${pkg.name || pkg.id}...`, 'info');
+        showToast(T('toast_queue_retrying', { name: pkg.name || pkg.id }), 'info');
         window.electronAPI.upgradePackages([pkg]);
       }
     });
@@ -712,22 +718,22 @@ function updateQueueUI(data) {
     actionsEl.innerHTML = '';
   }
 
-  const totalMbText = (data.totalMB && data.totalMB !== '—') ? `${data.totalMB} MB` : 'Calculando...';
+  const totalMbText = (data.totalMB && data.totalMB !== '—') ? `${data.totalMB} MB` : T('queue_calculating');
 
   if (data.status === 'starting') {
     card.classList.add('item-downloading');
     if (badge) {
       badge.className = 'queue-status-badge badge-downloading';
-      badge.innerHTML = '<span class="status-pulse-dot pulse-primary"></span><span>Conectando...</span>';
+      badge.innerHTML = `<span class="status-pulse-dot pulse-primary"></span><span>${T('queue_badge_connecting')}</span>`;
     }
-    if (bytesEl) bytesEl.textContent = 'Iniciando descarga...';
+    if (bytesEl) bytesEl.textContent = T('queue_starting_download');
     if (speedEl) speedEl.textContent = '—';
     if (pctEl) pctEl.textContent = '0%';
   } else if (data.status === 'downloading') {
     card.classList.add('item-downloading');
     if (badge) {
       badge.className = 'queue-status-badge badge-downloading';
-      badge.innerHTML = '<span class="status-pulse-dot pulse-primary"></span><span>Descargando</span>';
+      badge.innerHTML = `<span class="status-pulse-dot pulse-primary"></span><span>${T('queue_badge_downloading')}</span>`;
     }
     if (fill) fill.style.width = `${data.percent}%`;
     if (bytesEl) bytesEl.textContent = `${data.downloadedMB} MB / ${totalMbText}`;
@@ -737,25 +743,25 @@ function updateQueueUI(data) {
     // Also update bottom status bar in sync
     const currentPkg = currentQueueItems.find(i => i.id === data.pkgId);
     const pName = currentPkg ? currentPkg.name : data.pkgId;
-    setStatusBar(`Descargando: ${pName}`, `${data.downloadedMB} MB de ${totalMbText} (${data.percent}%) • ${data.speedMBs || '0.0'} MB/s`, Math.round(data.percent), 'busy');
+    setStatusBar(T('status_downloading_pkg', { name: pName }), T('status_downloading_pkg_sub', { dl: data.downloadedMB, total: totalMbText, pct: data.percent, speed: data.speedMBs || '0.0' }), Math.round(data.percent), 'busy');
   } else if (data.status === 'installing') {
     card.classList.remove('item-downloading');
     card.classList.add('item-installing');
     if (badge) {
       badge.className = 'queue-status-badge badge-installing';
-      badge.innerHTML = '<span class="status-pulse-dot pulse-warning"></span><span>Instalando...</span>';
+      badge.innerHTML = `<span class="status-pulse-dot pulse-warning"></span><span>${T('queue_badge_installing')}</span>`;
     }
     if (fill) fill.style.width = '100%';
     
     const sec = data.elapsedSeconds || 0;
     const secText = sec > 0 ? ` (${sec}s)` : '';
-    if (bytesEl) bytesEl.textContent = data.message || `Descarga completada (${totalMbText}) • Ejecutando instalador`;
-    if (speedEl) speedEl.innerHTML = `<span class="install-speed-text">Paso 2/2: Instalando${secText}</span>`;
-    if (pctEl) pctEl.innerHTML = `<span class="install-timer-badge">Instalando${secText}</span>`;
+    if (bytesEl) bytesEl.textContent = data.message || T('queue_download_complete_running', { size: totalMbText });
+    if (speedEl) speedEl.innerHTML = `<span class="install-speed-text">${T('queue_step_installing', { sec: secText })}</span>`;
+    if (pctEl) pctEl.innerHTML = `<span class="install-timer-badge">${T('queue_timer_installing', { sec: secText })}</span>`;
 
     const currentPkg = currentQueueItems.find(i => i.id === data.pkgId);
     const pName = currentPkg ? currentPkg.name : data.pkgId;
-    setStatusBar(`Instalando: ${pName}`, `${data.message || 'Ejecutando instalador oficial de Windows'}${secText}`, null, 'busy');
+    setStatusBar(T('status_installing_pkg', { name: pName }), `${data.message || T('status_installing_pkg_sub')}${secText}`, null, 'busy');
   } else if (data.status === 'completed') {
     card.classList.remove('item-installing');
     card.classList.remove('item-downloading');
@@ -771,32 +777,32 @@ function updateQueueUI(data) {
 
     if (badge) {
       badge.className = 'queue-status-badge badge-completed';
-      badge.innerHTML = '<span>Completado ✔</span>';
+      badge.innerHTML = `<span>${T('queue_badge_completed')}</span>`;
     }
     if (fill) fill.style.width = '100%';
-    if (bytesEl) bytesEl.textContent = data.message || `${data.downloadedMB || totalMbText} (Descargado)`;
-    if (speedEl) speedEl.textContent = 'Listo';
+    if (bytesEl) bytesEl.textContent = data.message || T('queue_downloaded_suffix', { size: data.downloadedMB || totalMbText });
+    if (speedEl) speedEl.textContent = T('queue_speed_done');
     if (pctEl) pctEl.textContent = '100%';
 
     const currentPkg = currentQueueItems.find(i => i.id === data.pkgId);
     const pName = currentPkg ? currentPkg.name : data.pkgId;
-    setStatusBar(`Actualizado: ${pName}`, data.message || 'Completado con éxito', 100, 'ready');
+    setStatusBar(T('status_updated_pkg', { name: pName }), data.message || T('queue_msg_success'), 100, 'ready');
   } else if (data.status === 'cancelled') {
     card.classList.remove('item-downloading', 'item-installing');
     card.classList.add('item-error');
     if (badge) {
       badge.className = 'queue-status-badge badge-error';
-      badge.innerHTML = '<span>Cancelado ⏹</span>';
+      badge.innerHTML = `<span>${T('queue_badge_cancelled')}</span>`;
     }
-    if (bytesEl) bytesEl.textContent = data.message || 'Actualización cancelada';
-    if (speedEl) speedEl.textContent = 'Cancelado';
+    if (bytesEl) bytesEl.textContent = data.message || T('queue_msg_cancelled');
+    if (speedEl) speedEl.textContent = T('queue_speed_cancelled');
     if (pctEl) pctEl.textContent = '—';
     if (actionsEl) {
       actionsEl.classList.remove('hidden');
       actionsEl.innerHTML = `
         <button class="btn-queue-action btn-queue-action-retry" data-action="retry" data-pkg-id="${data.pkgId}">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-          Reintentar
+          ${T('queue_btn_retry')}
         </button>
       `;
     }
@@ -808,17 +814,17 @@ function updateQueueUI(data) {
     if (badge) {
       if (isAdmin) {
         badge.className = 'queue-status-badge badge-admin';
-        badge.innerHTML = '<span>Requiere Admin 🛡</span>';
+        badge.innerHTML = `<span>${T('queue_badge_admin_needed')}</span>`;
       } else if (isInUse) {
         badge.className = 'queue-status-badge badge-in-use';
-        badge.innerHTML = '<span>App en uso ⚠</span>';
+        badge.innerHTML = `<span>${T('queue_badge_in_use')}</span>`;
       } else {
         badge.className = 'queue-status-badge badge-error';
-        badge.innerHTML = '<span>Error ✖</span>';
+        badge.innerHTML = `<span>${T('queue_badge_error')}</span>`;
       }
     }
-    if (bytesEl) bytesEl.textContent = data.message || 'Error en la actualización';
-    if (speedEl) speedEl.textContent = 'Detenido';
+    if (bytesEl) bytesEl.textContent = data.message || T('queue_msg_error');
+    if (speedEl) speedEl.textContent = T('queue_speed_stopped');
     if (pctEl) pctEl.textContent = '—';
 
     // Show actionable resolution buttons
@@ -828,33 +834,33 @@ function updateQueueUI(data) {
         actionsEl.innerHTML = `
           <button class="btn-queue-action btn-queue-action-admin" data-action="admin" data-pkg-id="${data.pkgId}">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            Instalar como Administrador
+            ${T('queue_btn_install_admin')}
           </button>
           <button class="btn-queue-action btn-queue-action-retry" data-action="retry" data-pkg-id="${data.pkgId}">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-            Reintentar
+            ${T('queue_btn_retry')}
           </button>
         `;
       } else if (isInUse) {
         actionsEl.innerHTML = `
           <button class="btn-queue-action btn-queue-action-kill" data-action="kill-retry" data-pkg-id="${data.pkgId}">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            Cerrar app y Reintentar
+            ${T('queue_btn_close_retry')}
           </button>
           <button class="btn-queue-action btn-queue-action-retry" data-action="retry" data-pkg-id="${data.pkgId}">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-            Reintentar
+            ${T('queue_btn_retry')}
           </button>
         `;
       } else {
         actionsEl.innerHTML = `
           <button class="btn-queue-action btn-queue-action-retry" data-action="retry" data-pkg-id="${data.pkgId}">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-            Reintentar
+            ${T('queue_btn_retry')}
           </button>
           <button class="btn-queue-action btn-queue-action-admin" data-action="admin" data-pkg-id="${data.pkgId}">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            Probar como Administrador
+            ${T('queue_btn_try_admin')}
           </button>
         `;
       }
@@ -866,13 +872,13 @@ function updateQueueUI(data) {
     const completedCount = queueItemsList.querySelectorAll('.item-completed').length;
     const totalCount = currentQueueItems.length;
     if (statusQueueLabel) {
-      statusQueueLabel.textContent = `Cola: ${completedCount}/${totalCount} (${data.percent || 0}%)`;
+      statusQueueLabel.textContent = T('queue_status_counter_pct', { done: completedCount, total: totalCount, pct: data.percent || 0 });
     }
     if (queueSummaryText) {
-      queueSummaryText.textContent = `${completedCount} de ${totalCount} completados`;
+      queueSummaryText.textContent = T('queue_summary_completed', { done: completedCount, total: totalCount });
     }
     if (queueGlobalMb && data.downloadedMB) {
-      queueGlobalMb.textContent = `${data.downloadedMB} MB descargados`;
+      queueGlobalMb.textContent = T('queue_global_mb_downloaded', { mb: data.downloadedMB });
     }
   }
 }
@@ -1344,7 +1350,7 @@ function handleUpdateSelected() {
 
       if (data.cancelled) {
         hideProgress('Actualización cancelada', 'La operación fue cancelada por el usuario.');
-        setStatusBar('Actualización cancelada', 'La operación fue cancelada por el usuario.', 100, 'error');
+        setStatusBar(T('status_update_cancelled_title'), T('status_op_cancelled_user_sub'), 100, 'error');
         showToast((window.i18n && window.i18n.t) ? window.i18n.t('toast_operation_cancelled') : 'Update cancelled by user.', 'warning');
       } else if (data.success) {
         hideProgress('Actualizaciones completadas', 'Todos los paquetes seleccionados fueron actualizados.');
@@ -1417,7 +1423,7 @@ function handleUpdateAll() {
 
       if (data.cancelled) {
         hideProgress('Actualización cancelada', 'La operación fue cancelada por el usuario.');
-        setStatusBar('Actualización cancelada', 'La operación fue cancelada por el usuario.', 100, 'error');
+        setStatusBar(T('status_update_cancelled_title'), T('status_op_cancelled_user_sub'), 100, 'error');
         showToast((window.i18n && window.i18n.t) ? window.i18n.t('toast_operation_cancelled') : 'Update cancelled by user.', 'warning');
       } else if (data.success) {
         hideProgress('Actualizaciones completadas', 'Todos los paquetes de la pestaña fueron actualizados.');
@@ -1452,7 +1458,7 @@ function handleUpdateEverything() {
   const safePackages = allPackages.filter(pkg => !isSystemPackage(pkg) && !isPinnedPackage(pkg));
   if (safePackages.length === 0) return;
 
-  const warningMsg = `Vas a actualizar todas las aplicaciones y juegos detectados (${safePackages.length}).\n\n🛡️ PROTECCIÓN ACTIVA:\nTodos los componentes y librerías del sistema se omiten automáticamente para evitar riesgos de corrupción en Windows.\n\n¿Deseas continuar?`;
+  const warningMsg = T('confirm_update_everything_msg', { count: safePackages.length });
 
   showConfirmationModal(warningMsg, () => {
     setUIBusy(true, 'update');
@@ -1483,7 +1489,7 @@ function handleUpdateEverything() {
       hideProgress();
 
       if (data.cancelled) {
-        setStatusBar('Actualización cancelada', 'La operación fue cancelada por el usuario.', 100, 'error');
+        setStatusBar(T('status_update_cancelled_title'), T('status_op_cancelled_user_sub'), 100, 'error');
         showToast((window.i18n && window.i18n.t) ? window.i18n.t('toast_operation_cancelled') : 'Update cancelled by user.', 'warning');
       } else if (data.success) {
         showToast((window.i18n && window.i18n.t) ? window.i18n.t('toast_all_updated') : 'All applications updated.', 'success');
@@ -1708,8 +1714,7 @@ function isGamePackage(pkg) {
     installLoc.includes('/origin games/') ||
     installLoc.includes('\\xboxgames') ||
     installLoc.includes('/xboxgames') ||
-    installLoc.includes('\\battle.net\\') ||
-    installLoc.includes('/battle.net/')
+    /[\\/]battle\.net[\\/]/i.test(installLoc)
   ) {
     return true;
   }
@@ -1955,7 +1960,7 @@ function isPinnedPackage(pkg) {
 
 async function handlePinPackage(pkg) {
   if (!pkg || !pkg.id) return;
-  showToast(`Fijando versión de ${pkg.name || pkg.id}...`, 'info');
+  showToast(T('toast_pinning_pkg', { name: pkg.name || pkg.id }), 'info');
   try {
     const res = await window.electronAPI.pinPackage({
       id: pkg.id,
@@ -1983,18 +1988,18 @@ async function handlePinPackage(pkg) {
       selectedPackageIds.delete(pkg.id);
       updateStats();
       renderPackageTable(filteredPackages);
-      showToast(`📌 ${pkg.name || pkg.id} fijada. Sus actualizaciones se han pausado.`, 'success');
+      showToast(`📌 ${T('toast_pinned_success', { name: pkg.name || pkg.id })}`, 'success');
     } else {
-      showToast(`No se pudo fijar ${pkg.name || pkg.id}: ${res?.error || 'Error'}`, 'error');
+      showToast(T('toast_pin_failed', { name: pkg.name || pkg.id, error: res?.error || 'Error' }), 'error');
     }
   } catch (err) {
-    showToast(`Error al fijar ${pkg.name || pkg.id}: ${err.message}`, 'error');
+    showToast(T('toast_pin_failed', { name: pkg.name || pkg.id, error: err.message }), 'error');
   }
 }
 
 async function handleUnpinPackage(id, name) {
   if (!id) return;
-  showToast(`Quitando anclaje de ${name || id}...`, 'info');
+  showToast(T('toast_unpinning_pkg', { name: name || id }), 'info');
   try {
     const res = await window.electronAPI.unpinPackage(id);
     if (res && res.success) {
@@ -2003,12 +2008,12 @@ async function handleUnpinPackage(id, name) {
       selectedPackageIds.delete(id);
       updateStats();
       renderPackageTable(filteredPackages);
-      showToast(`🔓 Se ha quitado el anclaje de ${name || id}. Volverá a recibir actualizaciones.`, 'success');
+      showToast(`🔓 ${T('toast_unpinned_success', { name: name || id })}`, 'success');
     } else {
-      showToast(`No se pudo desanclar ${name || id}: ${res?.error || 'Error'}`, 'error');
+      showToast(T('toast_unpin_failed', { name: name || id, error: res?.error || 'Error' }), 'error');
     }
   } catch (err) {
-    showToast(`Error al desanclar ${name || id}: ${err.message}`, 'error');
+    showToast(T('toast_unpin_failed', { name: name || id, error: err.message }), 'error');
   }
 }
 
@@ -2070,13 +2075,13 @@ function renderPackageTable(packages) {
   if (activePackages.length === 0) {
     let emptyMsg = '';
     if (currentTab === 'pinned') {
-      emptyMsg = 'No tienes aplicaciones con versiones fijadas o actualizaciones pausadas.';
+      emptyMsg = T('empty_updates_pinned');
     } else if (currentTab === 'games') {
-      emptyMsg = 'No se encontraron juegos disponibles para actualizar.';
+      emptyMsg = T('empty_updates_games');
     } else if (currentTab === 'developer') {
-      emptyMsg = 'No se encontraron herramientas de desarrollo disponibles para actualizar.';
+      emptyMsg = T('empty_updates_developer');
     } else {
-      emptyMsg = 'No se encontraron aplicaciones cotidianas disponibles para actualizar.';
+      emptyMsg = T('empty_updates_everyday');
     }
     packageTbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 32px; color: var(--color-text-secondary);">${emptyMsg}</td></tr>`;
     syncHeaderCheckbox();
@@ -2096,22 +2101,22 @@ function renderPackageTable(packages) {
     const iconHtml = renderAppIcon(pkg);
 
     const metaParts = [];
-    if (pkg.publisher && pkg.publisher !== 'Desconocido') {
-      metaParts.push(`<span class="app-meta-publisher" title="Creador / Editor"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> ${sanitize(pkg.publisher)}</span>`);
+    if (pkg.publisher && pkg.publisher !== 'Desconocido' && pkg.publisher !== 'Unknown') {
+      metaParts.push(`<span class="app-meta-publisher" title="${T('publisher_tooltip')}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> ${sanitize(pkg.publisher)}</span>`);
     }
 
     const sizeBadgeHtml = formatSizeBadge(pkg.sizeMb);
 
     const availableHtml = currentTab === 'pinned'
-      ? `<span class="version-badge badge-pinned-status" title="Actualizaciones bloqueadas en esta versión">📌 Pausada</span>`
+      ? `<span class="version-badge badge-pinned-status" title="${T('badge_paused_pin_tooltip')}">${T('badge_paused_pin')}</span>`
       : `<span class="version-badge badge-available">${sanitize(pkg.available || '—')}</span>`;
 
     const pinButtonHtml = currentTab === 'pinned'
-      ? `<button class="btn-unpin-package" data-id="${sanitize(pkg.id)}" title="Desanclar y reanudar actualizaciones automáticas">
+      ? `<button class="btn-unpin-package" data-id="${sanitize(pkg.id)}" title="${T('btn_unpin_tooltip')}">
            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>
-           <span>Desanclar</span>
+           <span>${T('btn_unpin_label')}</span>
          </button>`
-      : `<button class="btn-pin-package" data-id="${sanitize(pkg.id)}" title="Fijar versión (Pausar actualizaciones de esta app)">
+      : `<button class="btn-pin-package" data-id="${sanitize(pkg.id)}" title="${T('btn_pin_tooltip')}">
            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
              <line x1="12" y1="17" x2="12" y2="22"></line>
              <path d="M5 17h14v-2l-2-2V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v8l-2 2v2z"></path>
@@ -2521,21 +2526,21 @@ function resetStatusBar(message, sub) {
   }
 }
 
-function setupProgressTracking(total, actionName = 'Actualizando') {
-  setStatusBar(`${actionName}...`, `0 de ${total} paquetes`, 0, 'busy');
+function setupProgressTracking(total, actionName) {
+  setStatusBar(actionName ? `${actionName}...` : T('progress_action_updating'), T('progress_zero_of_total', { total }), 0, 'busy');
 }
 
-function showProgress(text, subtext = 'Procesando operación...') {
+function showProgress(text, subtext = T('progress_processing_op')) {
   setStatusBar(text, subtext, null, 'busy');
 }
 
 function updateProgress(done, total, currentItemName = '') {
   const pct = Math.round((done / total) * 100);
-  const sub = currentItemName ? `${done} de ${total} (${currentItemName})` : `${done} de ${total} paquetes procesados`;
-  setStatusBar('Procesando actualizaciones...', sub, pct, 'busy');
+  const sub = currentItemName ? T('progress_done_of_total_item', { done, total, name: currentItemName }) : T('progress_done_of_total_pkgs', { done, total });
+  setStatusBar(T('progress_processing_updates'), sub, pct, 'busy');
 }
 
-function hideProgress(successMsg = 'Operación completada', subMsg = 'Todas las tareas han finalizado') {
+function hideProgress(successMsg = T('progress_op_completed'), subMsg = T('progress_all_tasks_finished')) {
   setStatusBar(successMsg, subMsg, 100, 'idle');
   setTimeout(() => {
     resetStatusBar();
@@ -2837,8 +2842,8 @@ function renderAppIcon(item) {
     return `<img class="app-icon-img" src="logo.png" alt="Wingetix" loading="lazy" />`;
   }
 
-  if (item && item.iconBase64 && item.iconBase64.length > 50) {
-    return `<img class="app-icon-img" src="data:image/png;base64,${item.iconBase64}" alt="" loading="lazy" />`;
+  if (item && item.iconBase64 && item.iconBase64.length > 50 && /^[A-Za-z0-9+/=\s]+$/.test(item.iconBase64)) {
+    return `<img class="app-icon-img" src="data:image/png;base64,${item.iconBase64.replace(/\s+/g, '')}" alt="" loading="lazy" />`;
   }
 
   // Microsoft / Windows runtime / C++
@@ -2872,7 +2877,7 @@ function renderAppIcon(item) {
 
   // Sleek Initials Avatar fallback (never ugly '?')
   const rawName = item ? (item.name || item.id || '') : '';
-  const initials = getAppInitials(rawName);
+  const initials = sanitize(getAppInitials(rawName));
   const grad = getAppAvatarGradient(rawName);
   return `<div class="app-icon-avatar" style="--avatar-gradient: ${grad};" title="${sanitize(rawName)}">
     <span>${initials}</span>
@@ -3249,6 +3254,9 @@ async function populateUninstallResidualsPreview(apps) {
   const shieldedSection = document.getElementById('residuals-shielded-section');
   const shieldedList = document.getElementById('residuals-shielded-list');
 
+  const chkPerm = document.getElementById('chk-permanent-delete-residuals');
+  if (chkPerm) chkPerm.checked = false;
+
   if (!box || !window.electronAPI || typeof window.electronAPI.previewUninstallResiduals !== 'function') return;
 
   box.classList.remove('hidden');
@@ -3260,8 +3268,8 @@ async function populateUninstallResidualsPreview(apps) {
 
   try {
     const res = await window.electronAPI.previewUninstallResiduals(apps);
-    const folders = (res && Array.isArray(res.folders)) ? res.folders : [];
-    const regKeys = (res && Array.isArray(res.registryKeys)) ? res.registryKeys : [];
+    const folders = ((res && Array.isArray(res.folders)) ? res.folders : []).slice().sort((a, b) => (a.matchType === 'exact' ? -1 : 1) - (b.matchType === 'exact' ? -1 : 1));
+    const regKeys = ((res && Array.isArray(res.registryKeys)) ? res.registryKeys : []).slice().sort((a, b) => (a.matchType === 'exact' ? -1 : 1) - (b.matchType === 'exact' ? -1 : 1));
     const shielded = (res && Array.isArray(res.shieldedItems)) ? res.shieldedItems : [];
 
     if (loadingRow) loadingRow.classList.add('hidden');
@@ -3271,6 +3279,11 @@ async function populateUninstallResidualsPreview(apps) {
     if (countBadge) countBadge.textContent = String(totalPurgeable);
     if (foldersCount) foldersCount.textContent = String(folders.length);
     if (regCount) regCount.textContent = String(regKeys.length);
+
+    const isEs = window.i18n?.currentLang === 'es';
+    const exactLabel = window.i18n ? window.i18n.t('residual_badge_exact') : (isEs ? 'Exacta' : 'Exact');
+    const heurFolderLabel = window.i18n ? window.i18n.t('residual_badge_heuristic_appdata') : (isEs ? 'Heurística (AppData)' : 'Heuristic (AppData)');
+    const heurRegLabel = window.i18n ? window.i18n.t('residual_badge_heuristic') : (isEs ? 'Heurística' : 'Heuristic');
 
     const noneMsg = (window.i18n && window.i18n.t)
       ? window.i18n.t('residuals_none_found')
@@ -3282,11 +3295,15 @@ async function populateUninstallResidualsPreview(apps) {
         foldersList.innerHTML = `<div class="residual-empty-msg">${sanitize(noneMsg)}</div>`;
       } else {
         folders.forEach((f) => {
+          const isExact = f.matchType === 'exact';
+          const pillClass = isExact ? 'match-exact' : 'match-heuristic';
+          const pillText = isExact ? exactLabel : heurFolderLabel;
           const row = document.createElement('label');
           row.className = 'residual-item-row';
           row.innerHTML = `
             <input type="checkbox" class="custom-checkbox residual-purge-chk" data-path="${sanitize(f.path)}" checked />
             <span>${sanitize(f.path)}</span>
+            <span class="residual-match-pill ${pillClass}">${sanitize(pillText)}</span>
           `;
           foldersList.appendChild(row);
         });
@@ -3299,11 +3316,15 @@ async function populateUninstallResidualsPreview(apps) {
         regList.innerHTML = `<div class="residual-empty-msg">${sanitize(noneMsg)}</div>`;
       } else {
         regKeys.forEach((rk) => {
+          const isExact = rk.matchType === 'exact';
+          const pillClass = isExact ? 'match-exact' : 'match-heuristic';
+          const pillText = isExact ? exactLabel : heurRegLabel;
           const row = document.createElement('label');
           row.className = 'residual-item-row';
           row.innerHTML = `
             <input type="checkbox" class="custom-checkbox residual-purge-chk" data-path="${sanitize(rk.path)}" checked />
             <span>${sanitize(rk.path)}</span>
+            <span class="residual-match-pill ${pillClass}">${sanitize(pillText)}</span>
           `;
           regList.appendChild(row);
         });
@@ -3342,6 +3363,11 @@ function getExcludedResidualPaths() {
 
 function shouldCreateRestorePoint() {
   const chk = document.getElementById('chk-create-restore-point');
+  return chk ? chk.checked : false;
+}
+
+function shouldPermanentDeleteResiduals() {
+  const chk = document.getElementById('chk-permanent-delete-residuals');
   return chk ? chk.checked : false;
 }
 
@@ -3527,8 +3553,8 @@ function renderInstalledAppsTable(apps) {
   installedAppsTbody.innerHTML = '';
 
   if (appsToRender.length === 0) {
-    const tabName = currentInstalledTab === 'games' ? 'juegos' : (currentInstalledTab === 'system' ? 'componentes del sistema' : (currentInstalledTab === 'developer' ? 'herramientas de desarrollo' : 'aplicaciones cotidianas'));
-    installedAppsTbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 32px; color: var(--color-text-secondary);">No se encontraron ${tabName} en esta categoría.</td></tr>`;
+    const emptyKey = currentInstalledTab === 'games' ? 'empty_installed_games' : (currentInstalledTab === 'system' ? 'empty_installed_system' : (currentInstalledTab === 'developer' ? 'empty_installed_developer' : 'empty_installed_everyday'));
+    installedAppsTbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 32px; color: var(--color-text-secondary);">${T(emptyKey)}</td></tr>`;
     updateInstalledSelectionStats();
     return;
   }
@@ -3552,19 +3578,19 @@ function renderInstalledAppsTable(apps) {
         <input type="checkbox" class="custom-checkbox installed-pkg-checkbox"
                id="chk-inst-${sanitize(app.id)}"
                data-id="${sanitize(app.id)}"
-               aria-label="Seleccionar ${sanitize(app.name)}"
+               aria-label="${sanitize(T('aria_select_app', { name: app.name }))}"
                ${isSelected ? 'checked' : ''} />
       </td>
       <td class="col-name">
         <div class="app-info-cell">
           ${iconHtml}
           <div class="app-name-details">
-            <div class="app-name">${sanitize(app.name)}${isPinnedPackage(app) ? '<span class="badge-pinned-tag" title="Actualizaciones pausadas en winget">📌 Fijada</span>' : ''}</div>
+            <div class="app-name">${sanitize(app.name)}${isPinnedPackage(app) ? `<span class="badge-pinned-tag" title="${T('badge_pinned_installed_tooltip')}">${T('badge_pinned_installed')}</span>` : ''}</div>
           </div>
         </div>
       </td>
       <td class="col-publisher">
-        <div class="app-publisher">${sanitize(app.publisher || 'Desconocido')}</div>
+        <div class="app-publisher">${sanitize((app.publisher && app.publisher !== 'Desconocido') ? app.publisher : T('publisher_unknown'))}</div>
       </td>
       <td class="col-version">
         <span class="version-badge badge-version">${sanitize(app.version || '—')}</span>
@@ -3713,10 +3739,12 @@ function handleUninstallClean(app) {
     });
 
     const excludedResiduals = getExcludedResidualPaths();
+    const permanentDeleteResiduals = shouldPermanentDeleteResiduals();
     window.electronAPI.uninstallAppClean({
       ...app,
       createRestorePoint: shouldCreateRestorePoint(),
-      excludedResiduals
+      excludedResiduals,
+      permanentDeleteResiduals
     });
   }, countdownSec, confirmBtnText);
   populateUninstallResidualsPreview([app]);
@@ -3752,6 +3780,7 @@ function handleUninstallSelected() {
 
   showConfirmationModal(warningMsg, async () => {
     const excludedResiduals = getExcludedResidualPaths();
+    const permanentDeleteResiduals = shouldPermanentDeleteResiduals();
     isUpdating = true;
     currentActiveOperation = 'uninstall';
     isBatchUninstallCancelled = false;
@@ -3829,7 +3858,8 @@ function handleUninstallSelected() {
         window.electronAPI.uninstallAppClean({
           ...currentApp,
           createRestorePoint: shouldCreateRestorePoint(),
-          excludedResiduals
+          excludedResiduals,
+          permanentDeleteResiduals
         });
       });
     }
@@ -3840,25 +3870,76 @@ function handleUninstallSelected() {
     if (btnForceClean) btnForceClean.classList.add('hidden');
     updateInstalledSelectionStats();
     if (isBatchUninstallCancelled) {
-      setStatusBar('Desinstalación cancelada', 'La operación fue cancelada por el usuario.', 100, 'error');
+      setStatusBar(T('status_uninstall_cancelled_title'), T('status_op_cancelled_user_sub'), 100, 'error');
       showToast(window.i18n ? (window.i18n.t('toast_operation_cancelled') || 'Desinstalación cancelada.') : 'Desinstalación cancelada por el usuario.', 'warning');
     } else {
       setStatusBar('Desinstalación finalizada', `Se procesaron las ${total} aplicaciones seleccionadas.`, 100, 'idle');
-      showToast(`Se han desinstalado ${total} aplicación(es) limpiamente.`, 'success');
+      showToast(T('toast_batch_uninstalled_done', { count: total }), 'success');
     }
   }, countdown, confirmBtnText);
   populateUninstallResidualsPreview(selectedApps);
 }
 
 // ─── GPU & Graphics Control Panel Logic ──────────────────────────────────────
+let gpuDriverUpdatesByGpu = {};
+let isDownloadingGpuDriver = false;
+
 function bindGpuControls() {
   const btnRefresh = document.getElementById('btn-refresh-gpu');
   const btnCheckUpdates = document.getElementById('btn-check-updates-hero');
   const btnToggleAdvanced = document.getElementById('btn-toggle-advanced-suites');
   const btnViewDetailsAnyway = document.getElementById('btn-view-gpu-details-anyway');
+  const btnUpdatesGotoGpu = document.getElementById('btn-updates-goto-gpu');
+  const btnCancelDriverDl = document.getElementById('btn-cancel-gpu-driver-dl');
 
   if (btnRefresh) btnRefresh.addEventListener('click', handleDetectGpu);
   if (btnCheckUpdates) btnCheckUpdates.addEventListener('click', handleCheckGpuUpdatesOnline);
+
+  if (btnUpdatesGotoGpu) {
+    btnUpdatesGotoGpu.addEventListener('click', () => {
+      const navGpu = document.getElementById('nav-gpu');
+      if (navGpu) navGpu.click();
+    });
+  }
+
+  if (btnCancelDriverDl) {
+    btnCancelDriverDl.addEventListener('click', () => {
+      window.electronAPI?.cancelGpuDriverDownload?.();
+    });
+  }
+
+  if (window.electronAPI?.onGpuDriverDownloadProgress) {
+    window.electronAPI.onGpuDriverDownloadProgress((prog) => {
+      const dlBox = document.getElementById('gpu-driver-download-box');
+      const dlStatus = document.getElementById('gpu-driver-dl-status');
+      const dlTelemetry = document.getElementById('gpu-driver-dl-telemetry');
+      const dlFill = document.getElementById('gpu-driver-dl-fill');
+      const isEs = window.i18n?.currentLang === 'es';
+
+      if (dlBox) dlBox.classList.remove('hidden');
+      if (prog.phase === 'launching') {
+        if (dlStatus) dlStatus.textContent = isEs ? 'Iniciando instalador oficial certificado...' : 'Launching official certified installer...';
+        if (dlTelemetry) dlTelemetry.textContent = '100%';
+        if (dlFill) dlFill.style.width = '100%';
+      } else {
+        const pct = prog.percent || 0;
+        const sizeStr = prog.totalMB ? `${prog.downloadedMB} MB / ${prog.totalMB} MB` : `${prog.downloadedMB} MB`;
+        if (dlStatus) {
+          dlStatus.textContent = isEs
+            ? `Descargando controlador oficial v${prog.latestVersion || ''}...`
+            : `Downloading official driver v${prog.latestVersion || ''}...`;
+        }
+        if (dlTelemetry) dlTelemetry.textContent = `${sizeStr} • ${prog.speedMBps || '0.0'} MB/s (${pct}%)`;
+        if (dlFill) dlFill.style.width = `${pct}%`;
+        setStatusBar(
+          isEs ? `Descargando driver GPU: v${prog.latestVersion || ''}` : `Downloading GPU driver: v${prog.latestVersion || ''}`,
+          `${sizeStr} (${prog.speedMBps || '0.0'} MB/s)`,
+          pct,
+          'busy'
+        );
+      }
+    });
+  }
 
   if (btnToggleAdvanced) {
     btnToggleAdvanced.addEventListener('click', () => {
@@ -3880,76 +3961,148 @@ function bindGpuControls() {
   }
 }
 
-async function handleCheckGpuUpdatesOnline() {
-  if (isUpdating) return;
-  const btn = document.getElementById('btn-check-updates-hero');
-  if (btn) btn.disabled = true;
-  setStatusBar('Comprobando actualizaciones...', 'Consultando repositorios oficiales para tu GPU...', null, 'busy');
+function updateGlobalGpuDriverAlert() {
+  const activeUpdates = Object.values(gpuDriverUpdatesByGpu || {}).filter(u => u && u.hasUpdate);
+  const navBadge = document.getElementById('nav-gpu-badge');
+  const updatesBanner = document.getElementById('updates-gpu-driver-banner');
+  const updatesText = document.getElementById('updates-gpu-driver-text');
+  const isEs = window.i18n?.currentLang === 'es';
 
-  try {
-    if (allPackages.length === 0 && window.electronAPI.checkUpdates) {
-      await handleCheckUpdates();
+  if (activeUpdates.length > 0) {
+    if (navBadge) {
+      navBadge.textContent = String(activeUpdates.length);
+      navBadge.classList.remove('hidden');
+      navBadge.title = isEs ? 'Actualización de driver GPU disponible' : 'GPU Driver Update Available';
     }
-    await handleDetectGpu();
+    if (updatesBanner && updatesText) {
+      const primary = activeUpdates[0];
+      const sizeMeta = primary.fileSize ? ` (${primary.fileSize})` : '';
+      updatesText.textContent = isEs
+        ? `Nuevo controlador oficial disponible para ${primary.gpuName}: v${primary.latestVersion} ${primary.branchLabel || ''}${sizeMeta}`
+        : `New official driver available for ${primary.gpuName}: v${primary.latestVersion} ${primary.branchLabel || ''}${sizeMeta}`;
+      updatesBanner.classList.remove('hidden');
+    }
+  } else {
+    if (navBadge) navBadge.classList.add('hidden');
+    if (updatesBanner) updatesBanner.classList.add('hidden');
+  }
+}
 
-    if (currentGpuData) {
-      const gpus = currentGpuData.GPUs || [];
-      const primaryGpu = gpus.find(g => (g.Name || '').toLowerCase().includes('nvidia')) ||
-                         gpus.find(g => (g.Name || '').toLowerCase().includes('radeon') && (g.AdapterRAM || 0) > 1000000000) ||
-                         gpus[0];
-      const isNvidia = (primaryGpu?.Name || '').toLowerCase().includes('nvidia');
-      const isAmd = (primaryGpu?.Name || '').toLowerCase().includes('amd') || (primaryGpu?.Name || '').toLowerCase().includes('radeon');
-      const isIntel = (primaryGpu?.Name || '').toLowerCase().includes('intel');
-
-      const gpuUpdate = allPackages.find(p => {
-        const id = (p.id || '').toLowerCase();
-        const name = (p.name || '').toLowerCase();
-        if (isNvidia && (id.includes('nvidia') || name.includes('nvidia') || name.includes('geforce'))) return true;
-        if (isAmd && (id.includes('amd') || id.includes('radeon') || name.includes('radeon'))) return true;
-        if (isIntel && (id.includes('intel.arc') || name.includes('intel arc'))) return true;
-        return false;
-      });
-
-      if (gpuUpdate) {
-        showToast(`¡Nueva versión disponible: v${gpuUpdate.availableVersion || ''}!`, 'warning');
-      } else {
-        showToast('Tu controlador gráfico está completamente al día.', 'success');
+async function checkBackgroundGpuDriverStatus() {
+  if (!window.electronAPI?.getGpuInfo || !window.electronAPI?.checkGpuDriverUpdates) return;
+  try {
+    if (!currentGpuData) {
+      const gpuRes = await window.electronAPI.getGpuInfo();
+      if (gpuRes?.success && gpuRes.data) {
+        currentGpuData = gpuRes.data;
+        gpuDataLoaded = true;
       }
     }
+    if (currentGpuData?.GPUs?.length) {
+      const drvRes = await window.electronAPI.checkGpuDriverUpdates({
+        gpus: currentGpuData.GPUs,
+        includeWindowsUpdate: false
+      });
+      if (drvRes?.success && drvRes.updatesByGpu) {
+        gpuDriverUpdatesByGpu = { ...gpuDriverUpdatesByGpu, ...drvRes.updatesByGpu };
+        updateGlobalGpuDriverAlert();
+        if (currentMainView === 'gpu') {
+          renderGpuInfo(currentGpuData);
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+async function handleCheckGpuUpdatesOnline() {
+  if (isUpdating || isDownloadingGpuDriver) return;
+  const btn = document.getElementById('btn-check-updates-hero');
+  if (btn) btn.disabled = true;
+  const isEs = window.i18n?.currentLang === 'es';
+  setStatusBar(
+    isEs ? 'Comprobando controladores oficiales...' : 'Checking official GPU drivers...',
+    isEs ? 'Consultando servidores oficiales de NVIDIA / Windows Update...' : 'Querying official NVIDIA / Windows Update driver repositories...',
+    null,
+    'busy'
+  );
+
+  try {
+    await handleDetectGpu({ forceOnlineDriverCheck: true });
+
+    const activeUpdates = Object.values(gpuDriverUpdatesByGpu || {}).filter(u => u && u.hasUpdate);
+    if (activeUpdates.length > 0) {
+      const first = activeUpdates[0];
+      showToast(
+        isEs
+          ? `Nueva versión oficial disponible: v${first.latestVersion} (${first.branchLabel || 'WHQL'})`
+          : `New official driver available: v${first.latestVersion} (${first.branchLabel || 'WHQL'})`,
+        'warning'
+      );
+    } else {
+      showToast(
+        isEs ? 'Tu controlador gráfico está completamente al día.' : 'Your graphics driver is completely up to date.',
+        'success'
+      );
+    }
   } catch (_) {
-    showToast('No se pudo verificar el estado en línea.', 'error');
+    showToast(
+      isEs ? 'No se pudo verificar el estado en línea.' : 'Could not check online driver status.',
+      'error'
+    );
   } finally {
     if (btn) btn.disabled = false;
   }
 }
 
-async function handleDetectGpu() {
-  if (isUpdating) return;
+async function handleDetectGpu(opts = {}) {
+  if (isUpdating || isDownloadingGpuDriver) return;
 
   const btnRefresh = document.getElementById('btn-refresh-gpu');
   if (btnRefresh) btnRefresh.disabled = true;
 
   const stateLoading = document.getElementById('gpu-state-loading');
-  if (stateLoading) stateLoading.classList.remove('hidden');
+  if (stateLoading && !gpuDataLoaded) stateLoading.classList.remove('hidden');
 
-  setStatusBar('Comprobando GPU...', 'Consultando telemetría de hardware y versiones de controladores...', null, 'busy');
+  const isEs = window.i18n?.currentLang === 'es';
+  setStatusBar(
+    isEs ? 'Comprobando GPU...' : 'Checking GPU...',
+    isEs ? 'Consultando telemetría de hardware y versiones oficiales...' : 'Querying hardware telemetry and official driver versions...',
+    null,
+    'busy'
+  );
 
   try {
     const res = await window.electronAPI.getGpuInfo();
     if (!res || !res.success || !res.data) {
-      throw new Error(res?.error || 'No se pudo obtener información de la GPU.');
+      throw new Error(res?.error || (isEs ? 'No se pudo obtener información de la GPU.' : 'Could not retrieve GPU telemetry.'));
     }
 
     gpuDataLoaded = true;
     currentGpuData = res.data;
 
+    if (window.electronAPI?.checkGpuDriverUpdates && Array.isArray(currentGpuData.GPUs)) {
+      const drvRes = await window.electronAPI.checkGpuDriverUpdates({
+        gpus: currentGpuData.GPUs,
+        includeWindowsUpdate: !!opts.forceOnlineDriverCheck
+      });
+      if (drvRes?.success && drvRes.updatesByGpu) {
+        gpuDriverUpdatesByGpu = { ...gpuDriverUpdatesByGpu, ...drvRes.updatesByGpu };
+        updateGlobalGpuDriverAlert();
+      }
+    }
+
     renderGpuInfo(currentGpuData);
-    setStatusBar('GPU analizada con éxito', 'Telemetría y estado de controladores actualizados', 100, 'idle');
+    setStatusBar(
+      isEs ? 'GPU analizada con éxito' : 'GPU analyzed successfully',
+      isEs ? 'Telemetría y estado de controladores actualizados' : 'Hardware telemetry and driver status updated',
+      100,
+      'idle'
+    );
     setTimeout(() => resetStatusBar(), 3500);
   } catch (err) {
     if (stateLoading) stateLoading.classList.add('hidden');
-    setStatusBar('Error al detectar GPU', err.message, 0, 'error');
-    showToast('Error al detectar la tarjeta gráfica.', 'error');
+    setStatusBar(isEs ? 'Error al detectar GPU' : 'GPU detection error', err.message, 0, 'error');
+    showToast(isEs ? 'Error al detectar la tarjeta gráfica.' : 'Failed to detect graphics adapter.', 'error');
   } finally {
     if (btnRefresh) btnRefresh.disabled = false;
   }
@@ -4000,7 +4153,7 @@ function renderGpuInfo(data) {
   }
 
   if (gpus.length === 0) {
-    gpus.push({ Name: 'Adaptador de pantalla genérico', DriverVersion: '—', AdapterRAM: 0 });
+    gpus.push({ Name: T('gpu_generic_adapter'), DriverVersion: '—', AdapterRAM: 0 });
   }
 
   // Prioritize dedicated GPU by default if not manually chosen
@@ -4067,17 +4220,14 @@ function renderSelectedGpuDashboard(data, gpus, gpuIndex) {
                     (primaryGpu.Name || '').toLowerCase().includes('vga compatible');
   const hasDriver = !isGeneric && !!primaryGpu.DriverVersion && primaryGpu.DriverVersion !== '—';
 
-  // Check if any installed GPU package in allPackages has an update
-  let gpuUpdatePackage = allPackages.find(p => {
-    const id = (p.id || '').toLowerCase();
-    const name = (p.name || '').toLowerCase();
-    if (isNvidia && (id.includes('nvidia') || name.includes('nvidia') || name.includes('geforce'))) return true;
-    if (isAmd && (id.includes('amd') || id.includes('radeon') || name.includes('radeon'))) return true;
-    if (isIntel && (id.includes('intel.arc') || name.includes('intel arc'))) return true;
-    return false;
-  });
-
-  const hasUpdate = !!gpuUpdatePackage;
+  // Check official driver update map (strictly decoupled from secondary WinGet apps like GeForce NOW / CUDA)
+  const gpuKey = (primaryGpu.Name || '').trim();
+  const gpuDriverUpdate = (gpuDriverUpdatesByGpu && gpuDriverUpdatesByGpu[gpuKey]) || null;
+  const hasUpdate = !!(gpuDriverUpdate && gpuDriverUpdate.hasUpdate);
+  const gpuUpdatePackage = hasUpdate ? {
+    ...gpuDriverUpdate,
+    availableVersion: gpuDriverUpdate.latestVersion
+  } : null;
 
   // Update topbar model
   const topbarModel = document.getElementById('gpu-topbar-model');
@@ -4336,25 +4486,122 @@ function renderGpuDetailsDashboard(primaryGpu, isNvidia, isAmd, isIntel, status,
 
 // ─── RENDER STATE 2: UPDATE AVAILABLE BANNER ──────────────────────────────────
 function renderGpuUpdateBanner(primaryGpu, updatePkg) {
+  const isEs = window.i18n && window.i18n.currentLang === 'es';
   const updateGpuName = document.getElementById('update-banner-gpu-name');
   if (updateGpuName) updateGpuName.textContent = primaryGpu.Name;
 
+  const metaEl = document.getElementById('update-banner-meta');
+  if (metaEl) {
+    const metaParts = [];
+    if (updatePkg?.releaseDate) metaParts.push(updatePkg.releaseDate);
+    if (updatePkg?.fileSize) metaParts.push(updatePkg.fileSize);
+    metaParts.push(isEs ? 'Certificado Oficial WHQL (DCH)' : 'Official WHQL Certified (DCH)');
+    metaEl.textContent = metaParts.join(' • ');
+  }
+
   const curVer = document.getElementById('update-current-ver');
   const newVer = document.getElementById('update-new-ver');
-  const rawDriver = primaryGpu.NvidiaSmi?.DriverVersion || primaryGpu.RawDriverVersion || primaryGpu.DriverVersion || 'Actual';
+  const rawDriver = updatePkg?.currentVersion || primaryGpu.NvidiaSmi?.DriverVersion || primaryGpu.RawDriverVersion || primaryGpu.DriverVersion || '—';
+  const branchText = updatePkg?.branchLabel ? ` ${updatePkg.branchLabel}` : '';
 
-  if (curVer) curVer.textContent = `v${rawDriver}`;
-  if (newVer) newVer.textContent = `v${updatePkg?.availableVersion || 'Nueva versión recomendada'}`;
+  if (curVer) curVer.textContent = rawDriver.startsWith('v') ? rawDriver : `v${rawDriver}`;
+  if (newVer) newVer.textContent = `v${updatePkg?.latestVersion || updatePkg?.availableVersion || ''}${branchText}`;
+
+  const notesList = document.getElementById('update-notes-list');
+  if (notesList && Array.isArray(updatePkg?.highlights) && updatePkg.highlights.length > 0) {
+    notesList.textContent = '';
+    updatePkg.highlights.forEach(line => {
+      const li = document.createElement('li');
+      li.textContent = line;
+      notesList.appendChild(li);
+    });
+  }
+
+  const btnNotes = document.getElementById('btn-open-driver-notes');
+  if (btnNotes) {
+    if (updatePkg?.detailsUrl) {
+      btnNotes.classList.remove('hidden');
+      btnNotes.onclick = () => {
+        window.electronAPI?.openExternalUrl?.(updatePkg.detailsUrl);
+      };
+    } else {
+      btnNotes.classList.add('hidden');
+    }
+  }
 
   const btnUpdateNow = document.getElementById('btn-update-driver-now');
+  const btnUpdateNowText = document.getElementById('btn-update-driver-now-text');
+  const btnCancelDl = document.getElementById('btn-cancel-gpu-driver-dl');
+  const dlBox = document.getElementById('gpu-driver-download-box');
+
   if (btnUpdateNow) {
-    btnUpdateNow.onclick = () => {
-      handleInstallGpuSuite({
-        id: updatePkg.id,
-        name: updatePkg.name || 'Controlador Gráfico Oficial',
-        pkgId: updatePkg.id,
-        source: updatePkg.source || 'winget'
-      });
+    if (btnUpdateNowText) {
+      if (updatePkg?.useWindowsUpdateSettings) {
+        btnUpdateNowText.textContent = isEs ? 'Abrir Windows Update para Instalar' : 'Open Windows Update to Install';
+      } else {
+        btnUpdateNowText.textContent = window.i18n ? window.i18n.t('btn_update_driver_now') : 'Download & Install Official Update';
+      }
+    }
+
+    btnUpdateNow.onclick = async () => {
+      if (isDownloadingGpuDriver || isUpdating) return;
+
+      if (updatePkg?.useWindowsUpdateSettings || !updatePkg?.downloadUrl) {
+        window.electronAPI?.openExternalUrl?.(updatePkg?.useWindowsUpdateSettings ? 'ms-settings:windowsupdate' : (updatePkg?.detailsUrl || 'https://www.nvidia.com/Download/index.aspx'));
+        return;
+      }
+
+      isDownloadingGpuDriver = true;
+      btnUpdateNow.disabled = true;
+      if (btnCancelDl) btnCancelDl.classList.remove('hidden');
+      if (dlBox) dlBox.classList.remove('hidden');
+
+      const dlStatus = document.getElementById('gpu-driver-dl-status');
+      const dlTelemetry = document.getElementById('gpu-driver-dl-telemetry');
+      const dlFill = document.getElementById('gpu-driver-dl-fill');
+      if (dlStatus) dlStatus.textContent = isEs ? 'Conectando con el servidor oficial de descargas...' : 'Connecting to official download server...';
+      if (dlTelemetry) dlTelemetry.textContent = updatePkg.fileSize || '0%';
+      if (dlFill) dlFill.style.width = '2%';
+
+      try {
+        const res = await window.electronAPI.downloadAndInstallGpuDriver({
+          downloadUrl: updatePkg.downloadUrl,
+          latestVersion: updatePkg.latestVersion,
+          gpuName: primaryGpu.Name
+        });
+
+        if (res?.success) {
+          showToast(
+            isEs
+              ? `Descarga completada. Se ha iniciado el instalador oficial v${updatePkg.latestVersion}.`
+              : `Download complete. Official installer v${updatePkg.latestVersion} has been launched.`,
+            'success'
+          );
+          setStatusBar(
+            isEs ? 'Instalador oficial iniciado' : 'Official installer launched',
+            isEs ? 'Completa los pasos en el asistente oficial del fabricante' : 'Complete the steps in the official vendor setup wizard',
+            100,
+            'idle'
+          );
+        } else if (res?.cancelled) {
+          if (dlBox) dlBox.classList.add('hidden');
+          showToast(isEs ? 'Descarga del controlador cancelada.' : 'Driver download cancelled.', 'info');
+          resetStatusBar();
+        } else {
+          showToast(
+            isEs ? `Error al descargar controlador: ${res?.error || ''}` : `Driver download failed: ${res?.error || ''}`,
+            'error'
+          );
+          resetStatusBar();
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+        resetStatusBar();
+      } finally {
+        isDownloadingGpuDriver = false;
+        btnUpdateNow.disabled = false;
+        if (btnCancelDl) btnCancelDl.classList.add('hidden');
+      }
     };
   }
 }
@@ -4624,14 +4871,14 @@ function renderSuiteCardsToGrid(grid, suites) {
 
 function handleLaunchGpuApp(appId, name) {
   if (!appId) return;
-  showToast(`Abriendo ${name}...`, 'info');
+  showToast(T('toast_opening_app', { name }), 'info');
   window.electronAPI.launchGpuApp(appId);
 }
 
 function handleInstallGpuSuite(suite) {
   if (isUpdating) return;
 
-  const warningMsg = `¿Deseas instalar "${suite.name}" en tu equipo?\n\n• Se descargará e instalará el paquete oficial (${suite.pkgId}) mediante WinGet.\n• Si ya existe una versión previa, se actualizará a la más reciente.`;
+  const warningMsg = T('confirm_gpu_suite_install', { name: suite.name, id: suite.pkgId });
 
   showConfirmationModal(warningMsg, () => {
     isUpdating = true;
@@ -4676,7 +4923,7 @@ function handleInstallGpuSuite(suite) {
       source: suite.source,
       name: suite.name
     });
-  }, 5, 'Confirmar Instalación');
+  }, 5, T('confirm_gpu_suite_btn'));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -4765,7 +5012,7 @@ function bindRestoreControls() {
       if (inputDesc) {
         const now = new Date();
         const dateStr = `${now.getDate().toString().padStart(2, '0')}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getFullYear()}`;
-        inputDesc.value = `Wingetix - Punto manual (${dateStr})`;
+        inputDesc.value = T('restore_default_manual_name', { date: dateStr });
       }
       modalCreate.classList.remove('hidden');
       if (inputDesc) {
@@ -4787,7 +5034,7 @@ function bindRestoreControls() {
 
   if (btnModalConfirm) {
     btnModalConfirm.addEventListener('click', () => {
-      const desc = inputDesc?.value?.trim() || 'Wingetix - Punto manual';
+      const desc = inputDesc?.value?.trim() || T('restore_default_manual_short');
       closeCreateModal();
       handleCreateRestorePoint(desc);
     });
@@ -4796,7 +5043,7 @@ function bindRestoreControls() {
   if (inputDesc) {
     inputDesc.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
-        const desc = inputDesc.value.trim() || 'Wingetix - Punto manual';
+        const desc = inputDesc.value.trim() || T('restore_default_manual_short');
         closeCreateModal();
         handleCreateRestorePoint(desc);
       }
@@ -5340,7 +5587,7 @@ function showAppUpdateModal(info) {
   if (btnInstall) btnInstall.classList.add('hidden');
   if (btnCancel) {
     btnCancel.classList.remove('hidden');
-    btnCancel.textContent = 'Recordar más tarde';
+    btnCancel.textContent = T('updater_btn_remind_later');
   }
 
   if (modal) {
@@ -5350,7 +5597,7 @@ function showAppUpdateModal(info) {
 
 function closeAppUpdateModal() {
   if (isDownloadingAppUpdate) {
-    const ok = confirm('Hay una descarga de actualización en curso. ¿Deseas cerrarla de todos modos?');
+    const ok = confirm(T('updater_confirm_close_active'));
     if (!ok) return;
   }
   const modal = document.getElementById('app-update-modal');
@@ -5361,7 +5608,7 @@ function closeAppUpdateModal() {
 
 async function handleStartDownloadAppUpdate() {
   if (!currentAppUpdateInfo || !currentAppUpdateInfo.downloadUrl) {
-    showToast('No se encontró un archivo ejecutable válido en la versión para descargar.', 'warning');
+    showToast(T('updater_toast_no_asset'), 'warning');
     return;
   }
 
@@ -5384,7 +5631,7 @@ async function handleStartDownloadAppUpdate() {
   if (viewReady) viewReady.classList.add('hidden');
 
   if (btnStart) btnStart.classList.add('hidden');
-  if (btnCancel) btnCancel.textContent = 'Cancelar descarga';
+  if (btnCancel) btnCancel.textContent = T('updater_btn_cancel_download');
 
   try {
     const res = await window.electronAPI.downloadAppUpdate({
@@ -5398,12 +5645,12 @@ async function handleStartDownloadAppUpdate() {
       downloadedInstallerPath = res.filePath;
       showAppUpdateReady(res.filePath);
     } else {
-      showToast(`Error al descargar la actualización: ${res.error || 'Fallo desconocido'}`, 'error');
+      showToast(T('updater_toast_download_error', { error: res.error || 'Unknown' }), 'error');
       closeAppUpdateModal();
     }
   } catch (err) {
     isDownloadingAppUpdate = false;
-    showToast(`Fallo en la descarga: ${err.message}`, 'error');
+    showToast(T('updater_toast_download_error', { error: err.message }), 'error');
     closeAppUpdateModal();
   }
 }
@@ -5443,22 +5690,22 @@ function showAppUpdateReady(filePath) {
   if (btnInstall) btnInstall.classList.remove('hidden');
   if (btnCancel) {
     btnCancel.classList.remove('hidden');
-    btnCancel.textContent = 'Cerrar ventana';
+    btnCancel.textContent = T('updater_btn_close_window');
   }
 }
 
 async function handleInstallAppUpdateNow() {
   if (!downloadedInstallerPath) {
-    showToast('No se encontró el instalador descargado.', 'error');
+    showToast(T('updater_toast_no_installer'), 'error');
     return;
   }
 
-  showToast('Iniciando instalador oficial y cerrando Wingetix...', 'info');
+  showToast(T('updater_toast_launching'), 'info');
 
   try {
-    const res = await window.electronAPI.installAppUpdate(downloadedInstallerPath);
+    const res = await window.electronAPI.installAppUpdate();
     if (!res.success) {
-      showToast(`Error al ejecutar el instalador: ${res.error}`, 'error');
+      showToast(T('updater_toast_launch_error', { error: res.error }), 'error');
     }
   } catch (err) {
     showToast(`Error: ${err.message}`, 'error');
@@ -6219,7 +6466,7 @@ function updatePickModalCount() {
   const chkHeader = document.getElementById('chk-modal-pick-header');
   const total = document.querySelectorAll('.pick-app-checkbox').length;
   if (countEl) {
-    countEl.textContent = `${checkedBoxes.length} of ${total} apps selected`;
+    countEl.textContent = T('bundles_pick_count_selected', { checked: checkedBoxes.length, total });
   }
   if (chkHeader && allEnabledBoxes.length > 0) {
     chkHeader.checked = (checkedBoxes.length === allEnabledBoxes.length);
@@ -6240,37 +6487,63 @@ function updatePickModalCount() {
       tray.classList.remove('hidden');
       if (trayBadge) trayBadge.textContent = String(checkedBoxes.length);
 
-      trayIcons.innerHTML = checkedBoxes.map(cb => {
-        const appId = cb.getAttribute('data-id');
+      trayIcons.textContent = '';
+      const fragment = document.createDocumentFragment();
+      checkedBoxes.forEach(cb => {
+        const appId = cb.getAttribute('data-id') || '';
         const appName = cb.getAttribute('data-name') || appId;
-        const app = (allInstalledApps && allInstalledApps.find(a => a.id === appId)) || { id: appId, name: appName };
-        const iconHtml = renderAppIcon(app);
+        const matchedApp = allInstalledApps && allInstalledApps.find(a => a.id === appId);
 
-        return `
-          <div class="selected-app-chip" data-id="${escapeHtml(appId)}" title="${escapeHtml(appName)}">
-            <div class="selected-app-chip-icon">${iconHtml}</div>
-            <span class="selected-app-chip-name">${escapeHtml(appName)}</span>
-            <button type="button" class="selected-app-chip-remove" data-id="${escapeHtml(appId)}" title="Remove" aria-label="Remove">
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-          </div>
-        `;
-      }).join('');
+        const chip = document.createElement('div');
+        chip.className = 'selected-app-chip';
+        chip.setAttribute('data-id', appId);
+        chip.title = appName;
 
-      // Wire remove clicks on individual chips
-      trayIcons.querySelectorAll('.selected-app-chip').forEach(chip => {
+        const iconWrap = document.createElement('div');
+        iconWrap.className = 'selected-app-chip-icon';
+        if (matchedApp) {
+          iconWrap.innerHTML = renderAppIcon(matchedApp);
+        } else {
+          const avatar = document.createElement('div');
+          avatar.className = 'app-icon-avatar';
+          avatar.style.setProperty('--avatar-gradient', getAppAvatarGradient(appName));
+          const span = document.createElement('span');
+          span.textContent = getAppInitials(appName);
+          avatar.appendChild(span);
+          iconWrap.appendChild(avatar);
+        }
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'selected-app-chip-name';
+        nameSpan.textContent = appName;
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'selected-app-chip-remove';
+        removeBtn.setAttribute('data-id', appId);
+        const rmLabel = (typeof window.i18n?.t === 'function') ? window.i18n.t('btn_shield_remove') : 'Remove';
+        removeBtn.title = rmLabel;
+        removeBtn.setAttribute('aria-label', rmLabel);
+        removeBtn.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+        chip.appendChild(iconWrap);
+        chip.appendChild(nameSpan);
+        chip.appendChild(removeBtn);
+
         chip.addEventListener('click', (e) => {
           e.stopPropagation();
-          const targetId = chip.getAttribute('data-id');
-          const cb = document.querySelector(`.pick-app-checkbox[data-id="${targetId}"]`);
-          if (cb && !cb.disabled) {
-            cb.checked = false;
-            const tr = cb.closest('tr');
+          const targetCb = Array.from(document.querySelectorAll('.pick-app-checkbox')).find(el => el.getAttribute('data-id') === appId);
+          if (targetCb && !targetCb.disabled) {
+            targetCb.checked = false;
+            const tr = targetCb.closest('tr');
             if (tr) tr.classList.remove('is-selected');
             updatePickModalCount();
           }
         });
+
+        fragment.appendChild(chip);
       });
+      trayIcons.appendChild(fragment);
     }
   }
 }
@@ -6349,8 +6622,8 @@ function openPickInstalledModal() {
         <td colspan="3" style="text-align: center; padding: 40px 20px;">
           <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;">
             <div class="spinner"></div>
-            <div style="font-size: 14px; font-weight: 600; color: #ffffff;">Scanning installed applications...</div>
-            <div style="font-size: 12px; color: var(--color-text-secondary); max-width: 360px; line-height: 1.5;">Querying Windows Registry and WinGet engine to detect all installed software. This will only take a moment.</div>
+            <div style="font-size: 14px; font-weight: 600; color: #ffffff;">${T('bundles_scanning_installed_title')}</div>
+            <div style="font-size: 12px; color: var(--color-text-secondary); max-width: 360px; line-height: 1.5;">${T('bundles_scanning_installed_desc')}</div>
           </div>
         </td>
       </tr>
@@ -6498,7 +6771,7 @@ function renderBundlesTable() {
 
   const totalApps = currentBundlePack.packages.length;
   if (statCount) statCount.textContent = totalApps;
-  if (heroCount) heroCount.textContent = `${totalApps} Apps`;
+  if (heroCount) heroCount.textContent = T('bundles_hero_apps_count', { count: totalApps });
 
   // Calculate installed count using robust matcher
   let installedCount = 0;
@@ -6506,7 +6779,7 @@ function renderBundlesTable() {
     if (findInstalledApp(pkg) || pkg.installed) installedCount++;
   });
   if (statInstalled) statInstalled.textContent = installedCount;
-  if (heroInstalled) heroInstalled.textContent = `${installedCount} Installed on PC`;
+  if (heroInstalled) heroInstalled.textContent = T('bundles_hero_installed_count', { count: installedCount });
 
   const chkHeader = document.getElementById('chk-bundle-header');
 
@@ -6578,7 +6851,7 @@ function renderBundlesTable() {
             </div>
           </div>
         </td>
-        <td class="col-version" style="font-size: 12px; color: var(--color-text-secondary); text-align: center;">${escapeHtml(pkg.version || 'Latest')}</td>
+        <td class="col-version" style="font-size: 12px; color: var(--color-text-secondary); text-align: center;">${escapeHtml(pkg.version || T('bundles_version_latest'))}</td>
         <td style="text-align: center;">${statusBadge}</td>
         <td style="text-align: center;">
           <button class="btn-bundle-action btn-bundle-remove-row" data-id="${escapeHtml(pkg.id)}" title="${window.i18n ? window.i18n.t('btn_bundle_remove_item') : 'Remove'}">
@@ -6798,12 +7071,12 @@ function handleBundlesInstallAll() {
   if (percentText) percentText.textContent = '0%';
   const firstName = packagesToInstall[0]?.name || packagesToInstall[0]?.id || 'Starting...';
   if (currentText) currentText.textContent = firstName;
-  if (detailText) detailText.textContent = `Preparing installation of ${packagesToInstall.length} app(s)...`;
+  if (detailText) detailText.textContent = T('bundles_preparing_install', { count: packagesToInstall.length });
   if (statsText) statsText.textContent = `0 / ${packagesToInstall.length}`;
   if (btnInstallAll) btnInstallAll.disabled = true;
   if (btnHeroInstall) btnHeroInstall.disabled = true;
 
-  setStatusBar('Installing Software Pack...', `0 of ${packagesToInstall.length} completed`, 0, 'busy');
+  setStatusBar('Installing Software Pack...', T('queue_summary_completed', { done: 0, total: packagesToInstall.length }), 0, 'busy');
 
   // Mark only selected packages as pending
   packagesToInstall.forEach(p => p.installStatus = undefined);
@@ -6831,7 +7104,7 @@ function handleBundleInstallProgress(data) {
   if (percentText) percentText.textContent = `${pct}%`;
   if (currentText) currentText.textContent = pkgName;
   if (detailText) {
-    detailText.textContent = data.message || `Installing: ${pkgName} (${current} of ${total})`;
+    detailText.textContent = data.message || T('bundles_installing_item_progress', { name: pkgName, current, total });
   }
   if (statsText) {
     statsText.textContent = `${current} / ${total}`;
@@ -6839,8 +7112,8 @@ function handleBundleInstallProgress(data) {
 
   // Update global bottom status bar with action and percentage
   setStatusBar(
-    `Installing: ${pkgName}`,
-    data.message || `Package ${current} of ${total} (${pct}%)`,
+    T('status_installing_pkg', { name: pkgName }),
+    data.message || T('bundles_status_pkg_progress', { current, total, pct }),
     pct,
     'busy'
   );
@@ -6932,7 +7205,7 @@ function handleBundleInstallDone(result) {
     if (progressBar) progressBar.style.width = '100%';
     if (percentText) percentText.textContent = '100%';
     if (currentText) currentText.textContent = 'Completed';
-    if (detailText) detailText.textContent = 'All packages installed successfully!';
+    if (detailText) detailText.textContent = T('bundles_all_installed_detail');
     if (statsText) statsText.textContent = `${successCount} / ${total}`;
 
     setStatusBar('Pack installation completed', `All ${successCount} packages installed successfully`, 100, 'idle');
@@ -6948,12 +7221,30 @@ function handleBundleInstallDone(result) {
     hideProgressCard(500);
   } else {
     const failedCount = result.results ? result.results.filter(r => !r.success).length : (result.failedCount || 1);
-    if (detailText) detailText.textContent = `Finished with errors: ${failedCount} package(s) failed.`;
+    if (detailText) detailText.textContent = T('bundles_finished_errors_detail', { failed: failedCount });
     setStatusBar('Installation finished with errors', `${failedCount} package(s) failed`, 100, 'error');
     showToast(`Installation finished with errors: ${result.error || `${failedCount} failed`}`, 'error');
     hideProgressCard(1200);
   }
 }
+
+// ─── Live re-render of dynamic views when the language changes ─────────────────
+window.addEventListener('languageChanged', () => {
+  try {
+    if (typeof renderPackageTable === 'function' && Array.isArray(filteredPackages)) renderPackageTable(filteredPackages);
+    if (typeof renderInstalledAppsTable === 'function' && Array.isArray(filteredInstalledApps) && filteredInstalledApps.length) renderInstalledAppsTable(filteredInstalledApps);
+    if (typeof renderBundlesTable === 'function') renderBundlesTable();
+    if (typeof updateGlobalGpuDriverAlert === 'function') updateGlobalGpuDriverAlert();
+    if (currentGpuData && typeof renderGpuInfo === 'function') renderGpuInfo(currentGpuData);
+    if (queueItemsList && Array.isArray(currentQueueItems) && currentQueueItems.length) {
+      queueItemsList.querySelectorAll('.badge-pending .status-badge-text').forEach(el => { el.textContent = T('queue_badge_queued'); });
+      const done = queueItemsList.querySelectorAll('.item-completed').length;
+      if (queueSummaryText) queueSummaryText.textContent = T('queue_summary_completed', { done, total: currentQueueItems.length });
+      if (statusQueueLabel) statusQueueLabel.textContent = T('queue_status_counter', { done, total: currentQueueItems.length });
+    }
+    if (!isUpdating && typeof resetStatusBar === 'function' && btnStatusQueueToggle && btnStatusQueueToggle.classList.contains('hidden')) resetStatusBar();
+  } catch (_) {}
+});
 
 // ─── Bootstrap ─────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {

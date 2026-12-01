@@ -1,0 +1,67 @@
+name: Build & Publish Reproducible Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload_to_release_tag:
+        description: 'Optional Git tag (e.g. v1.2.1) to attach built artifacts to'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows x64 Binaries & SHA256SUMS
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Build Portable & Glassmorphism Setup Binaries + Checksums
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          $ver = (Get-Content "package.json" | ConvertFrom-Json).version
+          if (Test-Path "scripts/installer_mode.txt") { Remove-Item "scripts/installer_mode.txt" -Force }
+
+          # 1. Build Portable Standalone
+          npx electron-builder --win portable --x64
+          Copy-Item "dist/Wingetix $ver.exe" "dist/Wingetix.$ver.exe" -Force
+
+          # 2. Build Visual Glassmorphism Setup
+          Set-Content -Path "scripts/installer_mode.txt" -Value "installer_mode=1`r`nversion=$ver" -Encoding UTF8
+          npx electron-builder --win portable --x64 "-c.portable.artifactName=Wingetix Setup $ver.exe"
+          Remove-Item "scripts/installer_mode.txt" -Force -ErrorAction SilentlyContinue
+          Copy-Item "dist/Wingetix Setup $ver.exe" "dist/Wingetix.Setup.$ver.exe" -Force
+
+          # 3. Generate Official SHA256SUMS.txt
+          $lines = @()
+          Get-ChildItem -Path "dist" -Filter "*.exe" | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
+            $lines += "$hash  $($_.Name)"
+          }
+          $lines | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding UTF8
+          Get-Content "dist/SHA256SUMS.txt"
+
+      - name: Upload Release Artifacts & SHA256SUMS
+        if: ${{ inputs.upload_to_release_tag != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.upload_to_release_tag }}
+          files: |
+            dist/Wingetix.*.exe
+            dist/SHA256SUMS.txt
+          generate_release_notes: false

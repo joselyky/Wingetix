@@ -15,7 +15,7 @@ const translations = {
     menu_lang_en_sub: "Default",
     menu_lang_es_sub: "Spanish",
     check_app_update_title: "Check for new Wingetix version on GitHub",
-    titlebar_version_tooltip: "Installed version: v1.2.0. Click to check for updates on GitHub",
+    titlebar_version_tooltip: "Installed version: v1.2.1. Click to check for updates on GitHub",
     titlebar_min: "Minimize",
     titlebar_max: "Maximize",
     titlebar_close: "Close",
@@ -545,11 +545,11 @@ const translations = {
     btn_about_website: "Official Website",
     btn_about_close: "Close",
 
-    // Zero-Footprint USB Portable Mode (6)
+    // Self-Contained Portable Configuration Mode (6)
     sys_mode: "Mode",
     sys_mode_portable: "Portable (.\\data)",
     sys_mode_installed: "Installed",
-    sys_mode_portable_tooltip: "Zero-Footprint USB Mode active: settings stored in .\\data\\settings.json (Click to open folder)",
+    sys_mode_portable_tooltip: "Self-Contained Portable Mode active: settings, packs & backups stored in .\\data\\ (Click to open folder)",
     sys_mode_installed_tooltip: "Standard installed mode: settings stored in %APPDATA%\\Wingetix (Click to open folder)",
     menu_open_data_folder: "Open Data Folder (.\\data)",
 
@@ -576,7 +576,132 @@ const translations = {
     btn_shield_remove: "Remove",
     shield_footer_note: "Saved automatically in settings.json",
     toast_shield_added: "Added '{item}' to Platform Shield Whitelist.",
-    toast_shield_removed: "Removed '{item}' from Platform Shield Whitelist."
+    toast_shield_removed: "Removed '{item}' from Platform Shield Whitelist.",
+
+    // v1.2.1 Dynamic Runtime Localization, GPU Official Updater & Recycle Bin Safety
+    publisher_unknown: "Unknown",
+    publisher_tooltip: "Publisher / Developer",
+    btn_view_gpu_driver_update: "View & Install",
+    btn_cancel_driver_download: "Cancel Download",
+    btn_driver_release_notes: "Release Notes",
+    residuals_recycle_bin_default: "Safe Mode: Residual folders are sent to the Windows Recycle Bin by default.",
+    residuals_permanent_delete_optin: "Permanently delete folders (bypass Recycle Bin)",
+    residual_badge_exact: "Exact",
+    residual_badge_heuristic_appdata: "Heuristic (AppData)",
+    residual_badge_heuristic: "Heuristic",
+
+    // Dynamic Queue & Live Status Bar
+    queue_word: "Queue",
+    queue_status_counter: "Queue: {done}/{total}",
+    queue_status_counter_pct: "Queue: {done}/{total} ({pct}%)",
+    queue_summary_completed: "{done} of {total} completed",
+    queue_global_mb_downloaded: "{mb} MB downloaded",
+    queue_ver_latest: "latest",
+    queue_badge_queued: "Queued",
+    queue_badge_connecting: "Connecting...",
+    queue_badge_downloading: "Downloading",
+    queue_badge_installing: "Installing...",
+    queue_badge_completed: "Completed ✔",
+    queue_badge_cancelled: "Cancelled ⏹",
+    queue_badge_admin_needed: "Admin Required 🛡",
+    queue_badge_in_use: "App in Use ⚠",
+    queue_badge_error: "Error ✖",
+    queue_calculating: "Calculating...",
+    queue_starting_download: "Starting download...",
+    queue_download_complete_running: "Download complete ({size}) • Running installer",
+    queue_step_installing: "Step 2/2: Installing{sec}",
+    queue_timer_installing: "Installing{sec}",
+    queue_downloaded_suffix: "{size} (Downloaded)",
+    queue_speed_done: "Done",
+    queue_speed_cancelled: "Cancelled",
+    queue_speed_stopped: "Stopped",
+    queue_msg_cancelled: "Update cancelled",
+    queue_msg_cancelled_user: "Cancelled by user",
+    queue_msg_error: "Update failed",
+    queue_msg_success: "Completed successfully",
+    queue_btn_retry: "Retry",
+    queue_btn_install_admin: "Install as Administrator",
+    queue_btn_close_retry: "Close App & Retry",
+    queue_btn_try_admin: "Try as Administrator",
+    toast_queue_requesting_admin: "Requesting Administrator authorization for {name}...",
+    toast_queue_closing_app: "Closing active processes for {name}...",
+    toast_queue_retrying: "Retrying update for {name}...",
+    status_downloading_pkg: "Downloading: {name}",
+    status_downloading_pkg_sub: "{dl} MB of {total} ({pct}%) • {speed} MB/s",
+    status_installing_pkg: "Installing: {name}",
+    status_installing_pkg_sub: "Running official Windows installer",
+    status_updated_pkg: "Updated: {name}",
+    status_cancelling_op: "Cancelling operation...",
+    status_cancelling_upgrade_sub: "Stopping active update processes...",
+    status_cancelling_uninstall_sub: "Stopping uninstaller and skipping remaining items...",
+    status_update_cancelled_title: "Update cancelled",
+    status_uninstall_cancelled_title: "Uninstallation cancelled",
+    status_op_cancelled_user_sub: "The operation was cancelled by the user.",
+    btn_cancel_operation: "Cancel",
+    btn_cancel_update: "Cancel Update",
+    btn_cancel_uninstall: "Cancel Uninstall",
+    progress_action_updating: "Updating...",
+    progress_zero_of_total: "0 of {total} packages",
+    progress_processing_op: "Processing operation...",
+    progress_processing_updates: "Processing updates...",
+    progress_done_of_total_item: "{done} of {total} ({name})",
+    progress_done_of_total_pkgs: "{done} of {total} packages processed",
+    progress_op_completed: "Operation completed",
+    progress_all_tasks_finished: "All tasks have finished",
+    confirm_update_everything_msg: "You are about to update all detected applications and games ({count}).\n\n🛡️ ACTIVE PROTECTION:\nAll critical Windows system components and runtimes are automatically skipped to prevent OS instability.\n\nDo you want to continue?",
+
+    // Pinning, Empty Tables & Uninstaller Live Strings
+    toast_pinning_pkg: "Pinning version for {name}...",
+    toast_pinned_success: "{name} pinned. Updates are now paused for this app.",
+    toast_pin_failed: "Could not pin {name}: {error}",
+    toast_unpinning_pkg: "Removing version pin for {name}...",
+    toast_unpinned_success: "Unpinned {name}. It will receive updates again.",
+    toast_unpin_failed: "Could not unpin {name}: {error}",
+    empty_updates_pinned: "You have no applications with pinned versions or paused updates.",
+    empty_updates_games: "No game updates found.",
+    empty_updates_developer: "No developer tool updates found.",
+    empty_updates_everyday: "No everyday application updates found.",
+    badge_paused_pin: "📌 Paused",
+    badge_paused_pin_tooltip: "Updates locked at this version",
+    badge_pinned_installed: "📌 Pinned",
+    badge_pinned_installed_tooltip: "Updates paused in WinGet",
+    btn_unpin_label: "Unpin",
+    btn_unpin_tooltip: "Unpin and resume automatic updates",
+    btn_pin_tooltip: "Pin version (Pause updates for this app)",
+    empty_installed_games: "No games found in this category.",
+    empty_installed_system: "No system components found in this category.",
+    empty_installed_developer: "No developer tools found in this category.",
+    empty_installed_everyday: "No everyday applications found in this category.",
+    aria_select_app: "Select {name}",
+    toast_batch_uninstalled_done: "Cleanly uninstalled {count} application(s).",
+
+    // GPU, Restore Points, Updater & Software Packs Live Strings
+    gpu_generic_adapter: "Generic Display Adapter",
+    toast_opening_app: "Opening {name}...",
+    confirm_gpu_suite_install: "Do you want to install \"{name}\" on your PC?\n\n• The official package ({id}) will be downloaded and installed via WinGet.\n• If an older version exists, it will be upgraded to the latest release.",
+    confirm_gpu_suite_btn: "Confirm Installation",
+    restore_default_manual_name: "Wingetix - Manual Restore Point ({date})",
+    restore_default_manual_short: "Wingetix - Manual Restore Point",
+    updater_btn_remind_later: "Remind Me Later",
+    updater_btn_cancel_download: "Cancel Download",
+    updater_btn_close_window: "Close Window",
+    updater_confirm_close_active: "An update download is currently in progress. Close anyway?",
+    updater_toast_no_asset: "No valid executable installer asset was found in this release.",
+    updater_toast_download_error: "Failed to download update: {error}",
+    updater_toast_no_installer: "Downloaded installer not found.",
+    updater_toast_launching: "Launching verified official installer and closing Wingetix...",
+    updater_toast_launch_error: "Failed to launch installer: {error}",
+    bundles_pick_count_selected: "{checked} of {total} apps selected",
+    bundles_scanning_installed_title: "Scanning installed applications...",
+    bundles_scanning_installed_desc: "Querying Windows Registry and WinGet engine to detect all installed software. This will only take a moment.",
+    bundles_hero_apps_count: "{count} Apps",
+    bundles_hero_installed_count: "{count} Installed on PC",
+    bundles_version_latest: "Latest",
+    bundles_preparing_install: "Preparing installation of {count} app(s)...",
+    bundles_installing_item_progress: "Installing: {name} ({current} of {total})",
+    bundles_status_pkg_progress: "Package {current} of {total} ({pct}%)",
+    bundles_all_installed_detail: "All packages installed successfully!",
+    bundles_finished_errors_detail: "Finished with errors: {failed} package(s) failed."
   },
 
   es: {
@@ -590,7 +715,7 @@ const translations = {
     menu_lang_en_sub: "Inglés (Predeterminado)",
     menu_lang_es_sub: "Español",
     check_app_update_title: "Comprobar si hay una nueva versión de Wingetix en tu repositorio",
-    titlebar_version_tooltip: "Versión instalada: v1.2.0. Clic para comprobar si hay actualizaciones en GitHub",
+    titlebar_version_tooltip: "Versión instalada: v1.2.1. Clic para comprobar si hay actualizaciones en GitHub",
     titlebar_min: "Minimizar",
     titlebar_max: "Maximizar",
     titlebar_close: "Cerrar",
@@ -1120,11 +1245,11 @@ const translations = {
     btn_about_website: "Web Oficial",
     btn_about_close: "Cerrar",
 
-    // Zero-Footprint USB Portable Mode (6)
+    // Modo Portable Autocontenido (6)
     sys_mode: "Modo",
     sys_mode_portable: "Portable (.\\data)",
     sys_mode_installed: "Instalado",
-    sys_mode_portable_tooltip: "Modo USB Zero-Footprint activo: configuración en .\\data\\settings.json (Clic para abrir carpeta)",
+    sys_mode_portable_tooltip: "Modo Portable Autocontenido activo: configuración, packs y respaldos en .\\data\\ (Clic para abrir carpeta)",
     sys_mode_installed_tooltip: "Modo instalado estándar: configuración en %APPDATA%\\Wingetix (Clic para abrir carpeta)",
     menu_open_data_folder: "Abrir Carpeta de Datos (.\\data)",
 
@@ -1151,7 +1276,132 @@ const translations = {
     btn_shield_remove: "Quitar",
     shield_footer_note: "Guardado automáticamente en settings.json",
     toast_shield_added: "Se añadió '{item}' a la Lista Blanca de Platform Shield.",
-    toast_shield_removed: "Se eliminó '{item}' de la Lista Blanca de Platform Shield."
+    toast_shield_removed: "Se eliminó '{item}' de la Lista Blanca de Platform Shield.",
+
+    // v1.2.1 Localización Dinámica en Vivo, Drivers GPU Oficiales y Papelera Segura
+    publisher_unknown: "Desconocido",
+    publisher_tooltip: "Creador / Editor",
+    btn_view_gpu_driver_update: "Ver e Instalar",
+    btn_cancel_driver_download: "Cancelar Descarga",
+    btn_driver_release_notes: "Notas Oficiales",
+    residuals_recycle_bin_default: "Modo Seguro: Las carpetas residuales se envían a la Papelera de Reciclaje por defecto.",
+    residuals_permanent_delete_optin: "Eliminar carpetas permanentemente (omitir Papelera)",
+    residual_badge_exact: "Exacta",
+    residual_badge_heuristic_appdata: "Heurística (AppData)",
+    residual_badge_heuristic: "Heurística",
+
+    // Cola Dinámica y Barra de Estado en Vivo
+    queue_word: "Cola",
+    queue_status_counter: "Cola: {done}/{total}",
+    queue_status_counter_pct: "Cola: {done}/{total} ({pct}%)",
+    queue_summary_completed: "{done} de {total} completados",
+    queue_global_mb_downloaded: "{mb} MB descargados",
+    queue_ver_latest: "nueva",
+    queue_badge_queued: "En cola",
+    queue_badge_connecting: "Conectando...",
+    queue_badge_downloading: "Descargando",
+    queue_badge_installing: "Instalando...",
+    queue_badge_completed: "Completado ✔",
+    queue_badge_cancelled: "Cancelado ⏹",
+    queue_badge_admin_needed: "Requiere Admin 🛡",
+    queue_badge_in_use: "App en uso ⚠",
+    queue_badge_error: "Error ✖",
+    queue_calculating: "Calculando...",
+    queue_starting_download: "Iniciando descarga...",
+    queue_download_complete_running: "Descarga completada ({size}) • Ejecutando instalador",
+    queue_step_installing: "Paso 2/2: Instalando{sec}",
+    queue_timer_installing: "Instalando{sec}",
+    queue_downloaded_suffix: "{size} (Descargado)",
+    queue_speed_done: "Listo",
+    queue_speed_cancelled: "Cancelado",
+    queue_speed_stopped: "Detenido",
+    queue_msg_cancelled: "Actualización cancelada",
+    queue_msg_cancelled_user: "Cancelado por el usuario",
+    queue_msg_error: "Error en la actualización",
+    queue_msg_success: "Completado con éxito",
+    queue_btn_retry: "Reintentar",
+    queue_btn_install_admin: "Instalar como Administrador",
+    queue_btn_close_retry: "Cerrar app y Reintentar",
+    queue_btn_try_admin: "Probar como Administrador",
+    toast_queue_requesting_admin: "Solicitando autorización de Administrador para {name}...",
+    toast_queue_closing_app: "Cerrando procesos de {name}...",
+    toast_queue_retrying: "Reintentando actualización de {name}...",
+    status_downloading_pkg: "Descargando: {name}",
+    status_downloading_pkg_sub: "{dl} MB de {total} ({pct}%) • {speed} MB/s",
+    status_installing_pkg: "Instalando: {name}",
+    status_installing_pkg_sub: "Ejecutando instalador oficial de Windows",
+    status_updated_pkg: "Actualizado: {name}",
+    status_cancelling_op: "Cancelando operación...",
+    status_cancelling_upgrade_sub: "Deteniendo procesos de actualización...",
+    status_cancelling_uninstall_sub: "Deteniendo desinstalador y omitiendo siguientes...",
+    status_update_cancelled_title: "Actualización cancelada",
+    status_uninstall_cancelled_title: "Desinstalación cancelada",
+    status_op_cancelled_user_sub: "La operación fue cancelada por el usuario.",
+    btn_cancel_operation: "Cancelar",
+    btn_cancel_update: "Cancelar Actualización",
+    btn_cancel_uninstall: "Cancelar Desinstalación",
+    progress_action_updating: "Actualizando...",
+    progress_zero_of_total: "0 de {total} paquetes",
+    progress_processing_op: "Procesando operación...",
+    progress_processing_updates: "Procesando actualizaciones...",
+    progress_done_of_total_item: "{done} de {total} ({name})",
+    progress_done_of_total_pkgs: "{done} de {total} paquetes procesados",
+    progress_op_completed: "Operación completada",
+    progress_all_tasks_finished: "Todas las tareas han finalizado",
+    confirm_update_everything_msg: "Vas a actualizar todas las aplicaciones y juegos detectados ({count}).\n\n🛡️ PROTECCIÓN ACTIVA:\nTodos los componentes y librerías del sistema se omiten automáticamente para evitar riesgos de corrupción en Windows.\n\n¿Deseas continuar?",
+
+    // Fijado de Versiones, Tablas Vacías y Desinstalador
+    toast_pinning_pkg: "Fijando versión de {name}...",
+    toast_pinned_success: "{name} fijada. Sus actualizaciones se han pausado.",
+    toast_pin_failed: "No se pudo fijar {name}: {error}",
+    toast_unpinning_pkg: "Quitando anclaje de {name}...",
+    toast_unpinned_success: "Se ha quitado el anclaje de {name}. Volverá a recibir actualizaciones.",
+    toast_unpin_failed: "No se pudo desanclar {name}: {error}",
+    empty_updates_pinned: "No tienes aplicaciones con versiones fijadas o actualizaciones pausadas.",
+    empty_updates_games: "No se encontraron juegos disponibles para actualizar.",
+    empty_updates_developer: "No se encontraron herramientas de desarrollo disponibles para actualizar.",
+    empty_updates_everyday: "No se encontraron aplicaciones cotidianas disponibles para actualizar.",
+    badge_paused_pin: "📌 Pausada",
+    badge_paused_pin_tooltip: "Actualizaciones bloqueadas en esta versión",
+    badge_pinned_installed: "📌 Fijada",
+    badge_pinned_installed_tooltip: "Actualizaciones pausadas en WinGet",
+    btn_unpin_label: "Desanclar",
+    btn_unpin_tooltip: "Desanclar y reanudar actualizaciones automáticas",
+    btn_pin_tooltip: "Fijar versión (Pausar actualizaciones de esta app)",
+    empty_installed_games: "No se encontraron juegos en esta categoría.",
+    empty_installed_system: "No se encontraron componentes del sistema en esta categoría.",
+    empty_installed_developer: "No se encontraron herramientas de desarrollo en esta categoría.",
+    empty_installed_everyday: "No se encontraron aplicaciones cotidianas en esta categoría.",
+    aria_select_app: "Seleccionar {name}",
+    toast_batch_uninstalled_done: "Se han desinstalado {count} aplicación(es) limpiamente.",
+
+    // GPU, Puntos de Restauración, Auto-Updater y Packs de Software en Vivo
+    gpu_generic_adapter: "Adaptador de pantalla genérico",
+    toast_opening_app: "Abriendo {name}...",
+    confirm_gpu_suite_install: "¿Deseas instalar \"{name}\" en tu equipo?\n\n• Se descargará e instalará el paquete oficial ({id}) mediante WinGet.\n• Si ya existe una versión previa, se actualizará a la más reciente.",
+    confirm_gpu_suite_btn: "Confirmar Instalación",
+    restore_default_manual_name: "Wingetix - Punto manual ({date})",
+    restore_default_manual_short: "Wingetix - Punto manual",
+    updater_btn_remind_later: "Recordar más tarde",
+    updater_btn_cancel_download: "Cancelar descarga",
+    updater_btn_close_window: "Cerrar ventana",
+    updater_confirm_close_active: "Hay una descarga de actualización en curso. ¿Deseas cerrarla de todos modos?",
+    updater_toast_no_asset: "No se encontró un archivo ejecutable válido en la versión para descargar.",
+    updater_toast_download_error: "Error al descargar la actualización: {error}",
+    updater_toast_no_installer: "No se encontró el instalador descargado.",
+    updater_toast_launching: "Iniciando instalador oficial verificado y cerrando Wingetix...",
+    updater_toast_launch_error: "Error al ejecutar el instalador: {error}",
+    bundles_pick_count_selected: "{checked} de {total} apps seleccionadas",
+    bundles_scanning_installed_title: "Escaneando aplicaciones instaladas...",
+    bundles_scanning_installed_desc: "Consultando el Registro de Windows y el motor WinGet para detectar tus programas instalados. Solo tardará un momento.",
+    bundles_hero_apps_count: "{count} Apps",
+    bundles_hero_installed_count: "{count} Instaladas en el PC",
+    bundles_version_latest: "Última",
+    bundles_preparing_install: "Preparando instalación de {count} aplicación(es)...",
+    bundles_installing_item_progress: "Instalando: {name} ({current} de {total})",
+    bundles_status_pkg_progress: "Paquete {current} de {total} ({pct}%)",
+    bundles_all_installed_detail: "¡Todos los paquetes se instalaron con éxito!",
+    bundles_finished_errors_detail: "Finalizado con errores: {failed} paquete(s) fallaron."
   }
 };
 
@@ -1177,9 +1427,10 @@ function setLanguage(lang, isUserChoice = false) {
     localStorage.setItem('wingetix_lang', lang);
     if (isUserChoice) {
       localStorage.setItem('wingetix_user_selected_lang', 'true');
-      if (window.electronAPI && typeof window.electronAPI.saveSettings === 'function') {
-        window.electronAPI.saveSettings({ language: lang, userSelectedLanguage: true }).catch(() => {});
-      }
+    }
+    if (window.electronAPI && typeof window.electronAPI.saveSettings === 'function') {
+      const payload = isUserChoice ? { language: lang, userSelectedLanguage: true } : { language: lang };
+      window.electronAPI.saveSettings(payload).catch(() => {});
     }
   } catch (_) {}
 
@@ -1202,16 +1453,32 @@ function setLanguage(lang, isUserChoice = false) {
   if (checkEn) checkEn.classList.toggle('hidden', lang !== 'en');
   if (checkEs) checkEs.classList.toggle('hidden', lang !== 'es');
 
-  // Translate all DOM elements with data-i18n
+  // Translate all DOM elements with data-i18n (strict static dictionary lookup for formatted entries)
+  const STATIC_HTML_KEYS = [
+    'state_idle_desc',
+    'state_installed_idle_desc',
+    'state_restore_idle_desc',
+    'app_update_auto_close_note',
+    'app_update_ready_text'
+  ];
+  const activeDict = translations[lang] || translations.en;
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
+    if (!key) return;
+    const htmlKeyIdx = STATIC_HTML_KEYS.indexOf(key);
+    if (htmlKeyIdx !== -1) {
+      const safeKey = STATIC_HTML_KEYS[htmlKeyIdx];
+      const safeHtml = Object.prototype.hasOwnProperty.call(activeDict, safeKey)
+        ? activeDict[safeKey]
+        : translations.en[safeKey];
+      if (typeof safeHtml === 'string') {
+        el.innerHTML = safeHtml;
+      }
+      return;
+    }
     const val = t(key);
     if (val) {
-      if (key.endsWith('_html') || key === 'state_idle_desc' || key === 'state_installed_idle_desc' || key === 'state_restore_idle_desc' || key === 'app_update_auto_close_note' || key === 'app_update_ready_text') {
-        el.innerHTML = val;
-      } else {
-        el.textContent = val;
-      }
+      el.textContent = val;
     }
   });
 

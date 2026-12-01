@@ -3,6 +3,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
+const crypto = require('crypto');
 const https = require('https');
 const http = require('http');
 
@@ -48,12 +49,12 @@ let installerWindow = null;
 let lastInstalledTargetDir = null;
 let lastInstalledLang = 'en';
 
-// ─── Zero-Footprint USB Portable Mode & .\data\settings.json Engine ───────────
+// ─── Self-Contained Portable Configuration Mode (.\data\settings.json) ─────────
 // When executed from a USB flash drive or standalone portable directory (outside
 // Program Files, or when .\data / portable.txt / --portable is present), Wingetix
 // stores all configuration in .\data\settings.json, software packs in .\data\packs,
-// and redirects Electron's Chromium profile to .\data\profile so zero footprint
-// is left in %APPDATA%\Wingetix on the host computer.
+// registry backups in .\data\RegistryBackups, updates in .\data\updates, and
+// redirects Electron's Chromium profile to .\data\profile (no %APPDATA% clutter).
 function resolvePortableBaseDir() {
   if (process.env.PORTABLE_EXECUTABLE_DIR) {
     return process.env.PORTABLE_EXECUTABLE_DIR;
@@ -137,7 +138,7 @@ if (isPortableMode) {
 }
 
 const DEFAULT_APP_SETTINGS = {
-  version: '1.2.0',
+  version: '1.2.1',
   portableMode: isPortableMode,
   language: 'en',
   userSelectedLanguage: false,
@@ -186,6 +187,140 @@ function saveAppSettings(partial = {}) {
 // Ensure .\data\settings.json exists immediately when running in Portable Mode
 if (isPortableMode) {
   loadAppSettings();
+}
+
+// ─── Dynamic Backend Localization Engine (MAIN_I18N + tMain) ──────────────────
+const MAIN_I18N = {
+  en: {
+    publisher_unknown: 'Unknown',
+    winget_exec_failed: 'Could not run WinGet: {err}\n\nPlease install "App Installer" from the Microsoft Store or enable WinGet in terminal.',
+    dialog_export_title: 'Export WinGet Package List',
+    dialog_import_title: 'Import WinGet Package List',
+    dialog_winget_json_filter: 'WinGet JSON File',
+    window_unavailable: 'Window unavailable',
+    no_pkgs_selected: 'No packages selected.',
+    log_upgrade_start_count: '▶ Starting update of {count} package(s)...\n',
+    log_upgrade_all_done: '\n✅ All updates completed.',
+    log_upgrading_pkg: '\n📦 Updating: {id} ({source})\n',
+    log_upgrade_cancelled_user: '\n🛑 Update cancelled by user.\n',
+    log_uninstall_cancelled_user: '\n🛑 Uninstallation cancelled by user.\n',
+    queue_starting_download: 'Starting download...',
+    queue_step_init_installer: 'Starting official Windows installer...',
+    queue_step_extracting: 'Extracting and verifying package files...',
+    queue_step_applying: 'Applying update to your system...',
+    queue_step_registering: 'Registering components and libraries...',
+    queue_step_finalizing: 'Finalizing installation setup...',
+    queue_downloading_progress: 'Downloading: {cur} MB / {tot} MB ({pct}%)',
+    queue_cancelled_user: 'Cancelled by user',
+    queue_completed_reboot: 'Completed ✔ (Restart required)',
+    queue_completed_ok: 'Completed successfully',
+    queue_waiting_uac: 'Waiting for Administrator authorization (UAC)...',
+    queue_completed_admin: 'Completed successfully (as Administrator)',
+    queue_uac_cancelled: 'Administrator prompt cancelled by user',
+    queue_proc_start_error: 'Failed to start process: {err}',
+    log_pkg_updated_reboot: '✔ {id} updated successfully (Restart pending).\n',
+    log_pkg_updated_ok: '✔ {id} updated successfully.\n',
+    log_pkg_needs_admin: '⚠ {id} requires Administrator privileges. Requesting UAC authorization...\n',
+    log_pkg_updated_admin: '✔ {id} updated successfully with Administrator privileges.\n',
+    log_pkg_failed_admin: '✖ Failed with Administrator privileges ({msg}).\n',
+    log_pkg_warn_code: '⚠ {id}: {msg} (code {code}).\n',
+    log_retrying_admin: '\n🛡 Retrying with Administrator privileges: {id}...\n',
+    log_running_upgrade_all: '▶ Running winget upgrade --all ...\n',
+    log_all_apps_updated: '\n✅ All applications updated successfully.',
+    log_proc_finished_code: '\n⚠ Process finished with code: {code}',
+    err_already_latest: 'Already on the latest available version',
+    err_requires_admin: 'Requires Administrator privileges to install',
+    err_cancelled_by_user: 'Installation cancelled by user',
+    err_app_in_use: 'Application is currently running in Windows. Close it to continue',
+    err_hash_mismatch: 'Integrity check failed: Installer hash does not match official manifest',
+    err_another_install: 'Another Windows installation is currently in progress (wait a moment)',
+    err_msi_1603: 'Installer error (1603): May require Administrator privileges or closing the app',
+    err_pkg_not_found: 'Package not found in source repository',
+    err_download_conn: 'Network error while downloading installer',
+    err_install_code: 'Installation error ({code})',
+    gpu_log_starting: '▶ Starting process for {name}...\n',
+    gpu_log_already_uptodate: '\n✔ {name} is already installed and up to date.\n',
+    gpu_log_completed: '\n✔ Operation completed successfully for {name}.\n',
+    gpu_log_failed_code: '\n✖ Installation failed (Code: {code}).\n',
+    gpu_log_spawn_err: '✖ Could not launch installer: {err}\n',
+    uac_cancelled_or_denied: 'Operation cancelled or declined in the Administrator (UAC) prompt.'
+  },
+  es: {
+    publisher_unknown: 'Desconocido',
+    winget_exec_failed: 'No se pudo ejecutar winget: {err}\n\nInstala "App Installer" desde la Microsoft Store o activa WinGet en la terminal.',
+    dialog_export_title: 'Exportar lista de paquetes WinGet',
+    dialog_import_title: 'Importar lista de paquetes WinGet',
+    dialog_winget_json_filter: 'Archivo JSON de WinGet',
+    window_unavailable: 'Ventana no disponible',
+    no_pkgs_selected: 'No se seleccionaron paquetes.',
+    log_upgrade_start_count: '▶ Iniciando actualización de {count} paquete(s)...\n',
+    log_upgrade_all_done: '\n✅ Todas las actualizaciones completadas.',
+    log_upgrading_pkg: '\n📦 Actualizando: {id} ({source})\n',
+    log_upgrade_cancelled_user: '\n🛑 Actualización cancelada por el usuario.\n',
+    log_uninstall_cancelled_user: '\n🛑 Desinstalación cancelada por el usuario.\n',
+    queue_starting_download: 'Iniciando descarga...',
+    queue_step_init_installer: 'Iniciando instalador oficial de Windows...',
+    queue_step_extracting: 'Extrayendo y verificando archivos...',
+    queue_step_applying: 'Aplicando actualización en el sistema...',
+    queue_step_registering: 'Registrando componentes y librerías...',
+    queue_step_finalizing: 'Finalizando configuración de instalación...',
+    queue_downloading_progress: 'Descargando: {cur} MB / {tot} MB ({pct}%)',
+    queue_cancelled_user: 'Cancelado por el usuario',
+    queue_completed_reboot: 'Completado ✔ (Reinicio requerido)',
+    queue_completed_ok: 'Completado con éxito',
+    queue_waiting_uac: 'Esperando autorización de Administrador (UAC)...',
+    queue_completed_admin: 'Completado con éxito (como Administrador)',
+    queue_uac_cancelled: 'Permisos de Administrador cancelados por el usuario',
+    queue_proc_start_error: 'Error al iniciar el proceso: {err}',
+    log_pkg_updated_reboot: '✔ {id} actualizado correctamente (Reinicio pendiente).\n',
+    log_pkg_updated_ok: '✔ {id} actualizado correctamente.\n',
+    log_pkg_needs_admin: '⚠ {id} requiere permisos de Administrador para instalarse. Solicitando autorización del sistema (UAC)...\n',
+    log_pkg_updated_admin: '✔ {id} actualizado correctamente con permisos de Administrador.\n',
+    log_pkg_failed_admin: '✖ Falló con permisos de Administrador ({msg}).\n',
+    log_pkg_warn_code: '⚠ {id}: {msg} (código {code}).\n',
+    log_retrying_admin: '\n🛡 Reintentando con permisos de Administrador: {id}...\n',
+    log_running_upgrade_all: '▶ Ejecutando winget upgrade --all ...\n',
+    log_all_apps_updated: '\n✅ Todas las aplicaciones actualizadas correctamente.',
+    log_proc_finished_code: '\n⚠ Proceso finalizado con código: {code}',
+    err_already_latest: 'Ya se encuentra en la versión más reciente',
+    err_requires_admin: 'Requiere permisos de Administrador para instalarse',
+    err_cancelled_by_user: 'Instalación cancelada por el usuario',
+    err_app_in_use: 'La aplicación está abierta en Windows. Ciérrala para continuar',
+    err_hash_mismatch: 'Fallo de integridad: El hash del instalador no coincide con el repositorio oficial',
+    err_uhnya_install: 'Hay otra instalación de Windows en curso (espera unos segundos)',
+    err_another_install: 'Hay otra instalación de Windows en curso (espera unos segundos)',
+    err_msi_1603: 'Error del instalador (1603): Puede requerir permisos de Administrador o cerrar la app',
+    err_pkg_not_found: 'Paquete no encontrado en el origen',
+    err_download_conn: 'Error de conexión al descargar el instalador',
+    err_install_code: 'Error en la instalación ({code})',
+    gpu_log_starting: '▶ Iniciando proceso para {name}...\n',
+    gpu_log_already_uptodate: '\n✔ {name} ya está instalado y actualizado a la última versión disponible.\n',
+    gpu_log_completed: '\n✔ Operación completada con éxito para {name}.\n',
+    gpu_log_failed_code: '\n✖ Error durante la instalación (Código: {code}).\n',
+    gpu_log_spawn_err: '✖ No se pudo iniciar el instalador: {err}\n',
+    uac_cancelled_or_denied: 'Operación cancelada o rechazada en el diálogo de Administrador (UAC).'
+  }
+};
+
+function getMainLang() {
+  try {
+    const s = loadAppSettings();
+    return s && s.language === 'es' ? 'es' : 'en';
+  } catch (_) {
+    return 'en';
+  }
+}
+
+function tMain(key, params = {}) {
+  const lang = getMainLang();
+  const dict = MAIN_I18N[lang] || MAIN_I18N.en;
+  let text = dict[key] !== undefined ? dict[key] : (MAIN_I18N.en[key] !== undefined ? MAIN_I18N.en[key] : key);
+  if (typeof text === 'string' && params && typeof params === 'object') {
+    Object.keys(params).forEach(k => {
+      text = text.replace(new RegExp(`\\{${k}\\}`, 'g'), params[k]);
+    });
+  }
+  return text;
 }
 
 // ─── Windows 10 & 11 WinGet Resolution Engine ────────────────────────────────
@@ -883,7 +1018,7 @@ ipcMain.on('installer:run-install', async (event, config) => {
         $regPath = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Wingetix'
         if (!(Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }
         Set-ItemProperty -Path $regPath -Name 'DisplayName' -Value 'Wingetix' -Force
-        Set-ItemProperty -Path $regPath -Name 'DisplayVersion' -Value '1.2.0' -Force
+        Set-ItemProperty -Path $regPath -Name 'DisplayVersion' -Value '1.2.1' -Force
         Set-ItemProperty -Path $regPath -Name 'Publisher' -Value 'Wingetix' -Force
         Set-ItemProperty -Path $regPath -Name 'InstallLocation' -Value '${finalTargetDir.replace(/'/g, "''")}' -Force
         Set-ItemProperty -Path $regPath -Name 'DisplayIcon' -Value '${iconForShortcut.replace(/'/g, "''")},0' -Force
@@ -1180,13 +1315,13 @@ async function attachIconsToPackages(packages) {
         packages.forEach(pkg => {
           const info = map.get(pkg.id);
           pkg.iconBase64 = (info && info.iconBase64) || '';
-          pkg.publisher = (info && info.publisher) || (pkg.id.includes('.') ? pkg.id.split('.')[0] : 'Desconocido');
+          pkg.publisher = (info && info.publisher) || (pkg.id.includes('.') ? pkg.id.split('.')[0] : '');
           pkg.sizeMb = (info && info.sizeMb) ? Number(info.sizeMb) : 0;
         });
         resolve(packages);
       } catch (_) {
         packages.forEach(pkg => {
-          if (!pkg.publisher) pkg.publisher = pkg.id.includes('.') ? pkg.id.split('.')[0] : 'Desconocido';
+          if (!pkg.publisher) pkg.publisher = pkg.id.includes('.') ? pkg.id.split('.')[0] : '';
           if (pkg.sizeMb === undefined) pkg.sizeMb = 0;
         });
         resolve(packages);
@@ -1242,7 +1377,7 @@ ipcMain.handle('winget:list-upgrades', async () => {
     proc.on('error', err => resolve({
       success: false,
       wingetMissing: true,
-      error: `No se pudo ejecutar winget: ${err.message}\n\nInstala "App Installer" desde la Microsoft Store o activa WinGet en la terminal.`,
+      error: tMain('winget_exec_failed', { err: err.message }),
       raw: '', stderr: '', code: -1,
     }));
   });
@@ -1328,11 +1463,11 @@ ipcMain.handle('winget:enable-in-terminal', async () => {
 
 // ─── IPCMAIN: EXPORT & IMPORT WINGET PACKAGES ─────────────────────────────────
 ipcMain.handle('winget:export-packages', async () => {
-  if (!mainWindow) return { success: false, error: 'Ventana no disponible' };
+  if (!mainWindow) return { success: false, error: tMain('window_unavailable') };
   const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
-    title: 'Exportar lista de paquetes WinGet',
+    title: tMain('dialog_export_title'),
     defaultPath: 'winget-packages.json',
-    filters: [{ name: 'Archivo JSON de WinGet', extensions: ['json'] }]
+    filters: [{ name: tMain('dialog_winget_json_filter'), extensions: ['json'] }]
   });
 
   if (canceled || !filePath) return { success: false, canceled: true };
@@ -1355,11 +1490,11 @@ ipcMain.handle('winget:export-packages', async () => {
 });
 
 ipcMain.handle('winget:import-packages', async () => {
-  if (!mainWindow) return { success: false, error: 'Ventana no disponible' };
+  if (!mainWindow) return { success: false, error: tMain('window_unavailable') };
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
-    title: 'Importar lista de paquetes WinGet',
+    title: tMain('dialog_import_title'),
     properties: ['openFile'],
-    filters: [{ name: 'Archivo JSON de WinGet', extensions: ['json'] }]
+    filters: [{ name: tMain('dialog_winget_json_filter'), extensions: ['json'] }]
   });
 
   if (canceled || !filePaths?.length) return { success: false, canceled: true };
@@ -2154,9 +2289,9 @@ ipcMain.on('winget:cancel-upgrade', (event) => {
   }
   event.sender.send('winget:log', {
     type: 'warning',
-    text: '\n🛑 Actualización cancelada por el usuario.\n'
+    text: tMain('log_upgrade_cancelled_user')
   });
-  event.sender.send('winget:queue-cancel', { message: 'Cancelado por el usuario' });
+  event.sender.send('winget:queue-cancel', { message: tMain('queue_cancelled_user') });
   event.sender.send('winget:done', { success: false, cancelled: true });
 });
 
@@ -2168,14 +2303,14 @@ ipcMain.on('apps:cancel-uninstall', (event) => {
   }
   event.sender.send('apps:uninstall-log', {
     type: 'warning',
-    text: '\n🛑 Desinstalación cancelada por el usuario.\n'
+    text: tMain('log_uninstall_cancelled_user')
   });
   event.sender.send('apps:uninstall-done', { success: false, cancelled: true });
 });
 
 ipcMain.on('winget:upgrade-packages', (event, packages) => {
   if (!packages?.length) {
-    event.sender.send('winget:log', { type: 'error', text: 'No se seleccionaron paquetes.' });
+    event.sender.send('winget:log', { type: 'error', text: tMain('no_pkgs_selected') });
     event.sender.send('winget:done', { success: false });
     return;
   }
@@ -2187,7 +2322,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
   const env = buildEnv();
   event.sender.send('winget:log', {
     type: 'info',
-    text: `▶ Iniciando actualización de ${packages.length} paquete(s)...\n`,
+    text: tMain('log_upgrade_start_count', { count: packages.length }),
   });
 
   // Initialize UI Queue
@@ -2214,7 +2349,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
     if (index >= packages.length) {
       activeUpgradeProc = null;
       activeCleanupTimers = null;
-      event.sender.send('winget:log', { type: 'success', text: '\n✅ Todas las actualizaciones completadas.' });
+      event.sender.send('winget:log', { type: 'success', text: tMain('log_upgrade_all_done') });
       event.sender.send('winget:done', { success: true });
       return;
     }
@@ -2227,7 +2362,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
 
     event.sender.send('winget:log', {
       type: 'info',
-      text: `\n📦 Actualizando: ${pkgId} (${pkgSource})\n${'─'.repeat(50)}\n`,
+      text: `${tMain('log_upgrading_pkg', { id: pkgId, source: pkgSource })}${'─'.repeat(50)}\n`,
     });
 
     // Notify queue that package is preparing / starting
@@ -2238,7 +2373,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
       totalMB: '—',
       percent: 0,
       speedMBs: '0.0',
-      message: 'Iniciando descarga...',
+      message: tMain('queue_starting_download'),
       index: currentIdx,
       total: packages.length
     });
@@ -2300,11 +2435,11 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
 
       const sendInstallUpdate = (sec) => {
         if (isTerminated) return;
-        let stepMsg = 'Iniciando instalador oficial de Windows...';
-        if (sec >= 3 && sec < 10) stepMsg = 'Extrayendo y verificando archivos...';
-        else if (sec >= 10 && sec < 22) stepMsg = 'Aplicando actualización en el sistema...';
-        else if (sec >= 22 && sec < 40) stepMsg = 'Registrando componentes y librerías...';
-        else if (sec >= 40) stepMsg = 'Finalizando configuración de instalación...';
+        let stepMsg = tMain('queue_step_init_installer');
+        if (sec >= 3 && sec < 10) stepMsg = tMain('queue_step_extracting');
+        else if (sec >= 10 && sec < 22) stepMsg = tMain('queue_step_applying');
+        else if (sec >= 22 && sec < 40) stepMsg = tMain('queue_step_registering');
+        else if (sec >= 40) stepMsg = tMain('queue_step_finalizing');
 
         event.sender.send('winget:queue-update', {
           pkgId,
@@ -2359,7 +2494,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
                 totalMB: prog.totalMB,
                 percent: prog.percent,
                 speedMBs: prog.speedMBs,
-                message: `Descargando: ${prog.downloadedMB} MB / ${prog.totalMB} MB (${prog.percent}%)`,
+                message: tMain('queue_downloading_progress', { cur: prog.downloadedMB, tot: prog.totalMB, pct: prog.percent }),
                 index: currentIdx,
                 total: packages.length
               });
@@ -2388,7 +2523,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
             totalMB: totMB.toFixed(1),
             percent: pct,
             speedMBs: tracker && tracker.getSpeed ? tracker.getSpeed() : '—',
-            message: `Descargando: ${curMB.toFixed(1)} MB / ${totMB.toFixed(1)} MB (${pct}%)`,
+            message: tMain('queue_downloading_progress', { cur: curMB.toFixed(1), tot: totMB.toFixed(1), pct }),
             index: currentIdx,
             total: packages.length
           });
@@ -2433,7 +2568,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
           totalMB: '—',
           percent: 0,
           speedMBs: '0.0',
-          message: 'Cancelado por el usuario',
+          message: tMain('queue_cancelled_user'),
           index: currentIdx,
           total: packages.length
         });
@@ -2476,8 +2611,8 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
 
       if (ok) {
         const msg = (unsignedCode === 3010 || unsignedCode === 1641)
-          ? `✔ ${pkgId} actualizado correctamente (Reinicio pendiente).\n`
-          : `✔ ${pkgId} actualizado correctamente.\n`;
+          ? tMain('log_pkg_updated_reboot', { id: pkgId })
+          : tMain('log_pkg_updated_ok', { id: pkgId });
         event.sender.send('winget:queue-update', {
           pkgId,
           status: 'completed',
@@ -2485,7 +2620,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
           totalMB: finalMB,
           percent: 100,
           speedMBs: '0.0',
-          message: (unsignedCode === 3010 || unsignedCode === 1641) ? 'Completado ✔ (Reinicio requerido)' : 'Completado con éxito',
+          message: (unsignedCode === 3010 || unsignedCode === 1641) ? tMain('queue_completed_reboot') : tMain('queue_completed_ok'),
           index: currentIdx,
           total: packages.length
         });
@@ -2498,7 +2633,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
       if (needsAdmin) {
         event.sender.send('winget:log', {
           type: 'warning',
-          text: `⚠ ${pkgId} requiere permisos de Administrador para instalarse. Solicitando autorización del sistema (UAC)...\n`
+          text: tMain('log_pkg_needs_admin', { id: pkgId })
         });
         event.sender.send('winget:queue-update', {
           pkgId,
@@ -2507,7 +2642,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
           totalMB: finalMB,
           percent: 100,
           speedMBs: '0.0',
-          message: 'Esperando autorización de Administrador (UAC)...',
+          message: tMain('queue_waiting_uac'),
           index: currentIdx,
           total: packages.length
         });
@@ -2519,8 +2654,8 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
           const userCancel = elevatedCode === 1223 || elUnsigned === 1223;
           const status = elOk ? 'completed' : (userCancel ? 'admin-needed' : 'error');
           const friendlyMsg = elOk
-            ? 'Completado con éxito (como Administrador)'
-            : (userCancel ? 'Permisos de Administrador cancelados por el usuario' : getFriendlyErrorMessage(elevatedCode, elevatedOut));
+            ? tMain('queue_completed_admin')
+            : (userCancel ? tMain('queue_uac_cancelled') : getFriendlyErrorMessage(elevatedCode, elevatedOut));
 
           event.sender.send('winget:queue-update', {
             pkgId,
@@ -2537,7 +2672,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
 
           event.sender.send('winget:log', {
             type: elOk ? 'success' : 'warning',
-            text: elOk ? `✔ ${pkgId} actualizado correctamente con permisos de Administrador.\n` : `✖ Falló con permisos de Administrador (${friendlyMsg}).\n`
+            text: elOk ? tMain('log_pkg_updated_admin', { id: pkgId }) : tMain('log_pkg_failed_admin', { msg: friendlyMsg })
           });
           upgradeNext();
         });
@@ -2563,7 +2698,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
 
       event.sender.send('winget:log', {
         type: 'warning',
-        text: `⚠ ${pkgId}: ${friendlyMsg} (código ${hexCode !== '0x0' ? hexCode : code}).\n`
+        text: tMain('log_pkg_warn_code', { id: pkgId, msg: friendlyMsg, code: (hexCode !== '0x0' ? hexCode : code) })
       });
 
       upgradeNext();
@@ -2578,7 +2713,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
         totalMB: '—',
         percent: 0,
         speedMBs: '0.0',
-        message: `Error al iniciar el proceso: ${err.message}`,
+        message: tMain('queue_proc_start_error', { err: err.message }),
         errorType: 'general',
         index: currentIdx,
         total: packages.length
@@ -2597,41 +2732,41 @@ function getFriendlyErrorMessage(code, output = '') {
   const hexCode = '0x' + unsignedCode.toString(16).toLowerCase();
   const lower = (output || '').toLowerCase();
 
-  if (code === 0) return 'Completado con éxito';
-  if (unsignedCode === 3010 || unsignedCode === 1641) return 'Completado ✔ (Reinicio requerido)';
+  if (code === 0) return tMain('queue_completed_ok');
+  if (unsignedCode === 3010 || unsignedCode === 1641) return tMain('queue_completed_reboot');
   if (unsignedCode === 2316632084 || hexCode === '0x8a150014' || lower.includes('no applicable update') || lower.includes('ninguna actualización aplicable')) {
-    return 'Ya se encuentra en la versión más reciente';
+    return tMain('err_already_latest');
   }
   if (unsignedCode === 2147958056 || hexCode === '0x80073d28' || unsignedCode === 2147942405 || hexCode === '0x80070005' || unsignedCode === 5 ||
       lower.includes('0x80073d28') || lower.includes('0x80070005') || lower.includes('privilegios de administrador') || lower.includes('administrator')) {
-    return 'Requiere permisos de Administrador para instalarse';
+    return tMain('err_requires_admin');
   }
   if (unsignedCode === 1223 || hexCode === '0x800704c7' || unsignedCode === 1602 || hexCode === '0x80070642' || lower.includes('cancelada por el usuario')) {
-    return 'Instalación cancelada por el usuario';
+    return tMain('err_cancelled_by_user');
   }
   if (unsignedCode === 2316632107 || hexCode === '0x8a15002b' || unsignedCode === 32 || hexCode === '0x80070020' ||
       lower.includes('0x80070020') || lower.includes('en uso') || lower.includes('in use') || lower.includes('another process')) {
-    return 'La aplicación está abierta en Windows. Ciérrala para continuar';
+    return tMain('err_app_in_use');
   }
   if (unsignedCode === 2316632081 || hexCode === '0x8a150011' || lower.includes('hash')) {
-    return 'Fallo de integridad: El hash del instalador no coincide con el repositorio oficial';
+    return tMain('err_hash_mismatch');
   }
   if (unsignedCode === 1618 || hexCode === '0x80070652') {
-    return 'Hay otra instalación de Windows en curso (espera unos segundos)';
+    return tMain('err_another_install');
   }
   if (unsignedCode === 1603 || hexCode === '0x80070643') {
-    return 'Error del instalador (1603): Puede requerir permisos de Administrador o cerrar la app';
+    return tMain('err_msi_1603');
   }
   if (unsignedCode === 2316632066 || hexCode === '0x8a150002') {
-    return 'Paquete no encontrado en el origen';
+    return tMain('err_pkg_not_found');
   }
   if (lower.includes('download') && (lower.includes('failed') || lower.includes('falló') || lower.includes('error'))) {
-    return 'Error de conexión al descargar el instalador';
+    return tMain('err_download_conn');
   }
   if (hexCode !== '0x0') {
-    return `Error en la instalación (${hexCode})`;
+    return tMain('err_install_code', { code: hexCode });
   }
-  return `Error en la instalación (${code})`;
+  return tMain('err_install_code', { code });
 }
 
 // Executes an upgrade with administrator elevation via PowerShell UAC
@@ -2686,7 +2821,7 @@ ipcMain.on('winget:upgrade-package-elevated', (event, pkg) => {
 
   event.sender.send('winget:log', {
     type: 'info',
-    text: `\n🛡 Reintentando con permisos de Administrador: ${pkgId}...\n`
+    text: tMain('log_retrying_admin', { id: pkgId })
   });
 
   event.sender.send('winget:queue-update', {
@@ -2696,7 +2831,7 @@ ipcMain.on('winget:upgrade-package-elevated', (event, pkg) => {
     totalMB: '—',
     percent: 100,
     speedMBs: '0.0',
-    message: 'Esperando autorización de Administrador (UAC)...'
+    message: tMain('queue_waiting_uac')
   });
 
   runElevatedUpgrade(pkgId, pkgSource, (code, out) => {
@@ -2705,8 +2840,8 @@ ipcMain.on('winget:upgrade-package-elevated', (event, pkg) => {
     const userCancel = code === 1223 || unsignedCode === 1223;
     const status = ok ? 'completed' : (userCancel ? 'admin-needed' : 'error');
     const friendlyMsg = ok
-      ? 'Completado con éxito (como Administrador)'
-      : (userCancel ? 'Permisos de Administrador cancelados por el usuario' : getFriendlyErrorMessage(code, out));
+      ? tMain('queue_completed_admin')
+      : (userCancel ? tMain('queue_uac_cancelled') : getFriendlyErrorMessage(code, out));
 
     event.sender.send('winget:queue-update', {
       pkgId,
@@ -2721,7 +2856,7 @@ ipcMain.on('winget:upgrade-package-elevated', (event, pkg) => {
 
     event.sender.send('winget:log', {
       type: ok ? 'success' : 'warning',
-      text: ok ? `✔ ${pkgId} actualizado con permisos de Administrador.\n` : `✖ Falló (${friendlyMsg}).\n`
+      text: ok ? tMain('log_pkg_updated_admin', { id: pkgId }) : tMain('log_pkg_failed_admin', { msg: friendlyMsg })
     });
   });
 });
@@ -2732,7 +2867,7 @@ ipcMain.on('winget:upgrade-package-elevated', (event, pkg) => {
 ipcMain.on('winget:upgrade-all', (event) => {
   isUpgradeCancelled = false;
   const env = buildEnv();
-  event.sender.send('winget:log', { type: 'info', text: '▶ Ejecutando winget upgrade --all ...\n' });
+  event.sender.send('winget:log', { type: 'info', text: tMain('log_running_upgrade_all') });
 
   const proc = spawn('cmd', [
     '/c',
@@ -2749,8 +2884,8 @@ ipcMain.on('winget:upgrade-all', (event) => {
     event.sender.send('winget:log', {
       type: code === 0 ? 'success' : 'warning',
       text: code === 0
-        ? '\n✅ Todas las aplicaciones actualizadas correctamente.'
-        : `\n⚠ Proceso finalizado con código: ${code}`,
+        ? tMain('log_all_apps_updated')
+        : tMain('log_proc_finished_code', { code }),
     });
     event.sender.send('winget:done', { success: code === 0 });
   });
@@ -3018,7 +3153,7 @@ ipcMain.handle('apps:preview-residuals', async (_e, appsInput) => {
         locLower.includes('ubisoft game launcher') || uninstLower.includes('uplay') ||
         locLower.includes('ea desktop') || locLower.includes('origin games') || locLower.includes('ea games') ||
         locLower.includes('riot games') || uninstLower.includes('riotclient') ||
-        locLower.includes('battle.net') || uninstLower.includes('battlenet://') ||
+        /[\\/]battle\.net(?:[\\/]|$)/i.test(installLocation) || uninstLower.includes('battlenet://') ||
         locLower.includes('gog galaxy');
 
       const cleanName = name
@@ -3047,7 +3182,8 @@ ipcMain.handle('apps:preview-residuals', async (_e, appsInput) => {
           foldersMap.set(installLocation.toLowerCase(), {
             type: 'folder',
             path: installLocation,
-            appName: name
+            appName: name,
+            matchType: 'exact'
           });
         }
       }
@@ -3088,11 +3224,12 @@ ipcMain.handle('apps:preview-residuals', async (_e, appsInput) => {
                 path: fullPath,
                 appName: name
               });
-            } else {
+            } else if (!foldersMap.has(fullPath.toLowerCase())) {
               foldersMap.set(fullPath.toLowerCase(), {
                 type: 'folder',
                 path: fullPath,
-                appName: name
+                appName: name,
+                matchType: 'heuristic'
               });
             }
           }
@@ -3133,7 +3270,7 @@ foreach ($t in $targets) {
         foreach ($up in $uPaths) {
             if (Test-Path -LiteralPath $up) {
                 $cleanK = $up.Replace('HKLM:\\', 'HKEY_LOCAL_MACHINE\\').Replace('HKCU:\\', 'HKEY_CURRENT_USER\\')
-                $found += [PSCustomObject]@{ path = $cleanK; appName = $appName; shielded = $false }
+                $found += [PSCustomObject]@{ path = $cleanK; appName = $appName; shielded = $false; matchType = 'exact' }
             }
         }
     }
@@ -3152,13 +3289,13 @@ foreach ($t in $targets) {
                         $ckNorm = ($ckName -replace '[^a-zA-Z0-9]', '').ToLower()
                         if ($ckNorm -eq $normApp -or ($normApp.Length -ge 4 -and $ckNorm.StartsWith($normApp))) {
                             $isChildShielded = ($protectedList -contains $ckName.ToLower())
-                            $found += [PSCustomObject]@{ path = $ck.Name; appName = $appName; shielded = $isChildShielded }
+                            $found += [PSCustomObject]@{ path = $ck.Name; appName = $appName; shielded = $isChildShielded; matchType = 'heuristic' }
                         }
                     }
                     continue
                 }
                 if ($kNorm -eq $normApp -or ($normApp.Length -ge 5 -and $kNorm.StartsWith($normApp))) {
-                    $found += [PSCustomObject]@{ path = $sk.Name; appName = $appName; shielded = $false }
+                    $found += [PSCustomObject]@{ path = $sk.Name; appName = $appName; shielded = $false; matchType = 'heuristic' }
                 }
             }
         }
@@ -3196,11 +3333,12 @@ $found | ConvertTo-Json -Compress
           path: item.path,
           appName: item.appName
         });
-      } else {
+      } else if (!regKeysMap.has(keyLower)) {
         regKeysMap.set(keyLower, {
           type: 'registry',
           path: item.path,
-          appName: item.appName
+          appName: item.appName,
+          matchType: item.matchType || 'heuristic'
         });
       }
     }
@@ -3225,7 +3363,11 @@ $found | ConvertTo-Json -Compress
 ipcMain.on('apps:uninstall-clean', (event, appInfo) => {
   isUninstallCancelled = false;
   activeUninstallProc = null;
-  const { name, publisher, uninstallString, installLocation, id, createRestorePoint, excludedResiduals } = appInfo;
+  const { name, publisher, uninstallString, installLocation, id, createRestorePoint, excludedResiduals, permanentDeleteResiduals } = appInfo;
+  const usePermanentDelete = !!permanentDeleteResiduals;
+  const regBackupsTargetDir = isPortableMode
+    ? path.join(portableDataDir, 'RegistryBackups')
+    : path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'Wingetix', 'RegistryBackups');
   const userExcludedSet = new Set(Array.isArray(excludedResiduals) ? excludedResiduals.map(x => String(x).toLowerCase()) : []);
   const customWhitelist = Array.isArray(loadAppSettings().platformShieldWhitelist)
     ? loadAppSettings().platformShieldWhitelist.map(x => String(x).trim().toLowerCase()).filter(Boolean)
@@ -3277,7 +3419,7 @@ ipcMain.on('apps:uninstall-clean', (event, appInfo) => {
   const isUbisoft = locLower.includes('ubisoft game launcher') || uninstLower.includes('uplay');
   const isEA = locLower.includes('ea desktop') || locLower.includes('origin games') || locLower.includes('ea games') || locLower.includes('electronic arts');
   const isRiot = locLower.includes('riot games') || uninstLower.includes('riotclient');
-  const isBattleNet = locLower.includes('battle.net') || uninstLower.includes('battlenet://');
+  const isBattleNet = /[\\/]battle\.net(?:[\\/]|$)/i.test(installLocation || '') || uninstLower.includes('battlenet://');
   const isGOG = locLower.includes('gog galaxy') || uninstLower.includes('gog galaxy');
 
   const isLauncherManaged = isSteam || isEpic || isUbisoft || isEA || isRiot || isBattleNet || isGOG;
@@ -3457,7 +3599,9 @@ if (![string]::IsNullOrWhiteSpace($safeInstallLoc)) {
 }
 
 # ─── FASE 3A & 4C: Punto de Restauración y Respaldo .REG ─────────────────────────
-$backupDir = Join-Path $env:LOCALAPPDATA "Wingetix\\RegistryBackups"
+$backupDir = '${regBackupsTargetDir.replace(/'/g, "''")}'
+$permanentDelete = ${usePermanentDelete ? '$true' : '$false'}
+try { Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction SilentlyContinue } catch {}
 try {
     if (!(Test-Path -LiteralPath $backupDir)) {
         New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
@@ -3636,16 +3780,26 @@ foreach ($target in $dirsToPurge) {
         continue
     }
 
-    Write-Output "LOG:output|  [FASE 4] Eliminando residuo seguro en disco: $target"
-    try {
-        [System.IO.Directory]::Delete($target, $true)
-        $deletedDirs++
-    } catch {
+    if ($permanentDelete) {
+        Write-Output "LOG:output|  [FASE 4] Eliminando carpeta residual permanentemente: $target"
         try {
-            Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop
+            [System.IO.Directory]::Delete($target, $true)
             $deletedDirs++
         } catch {
-            Write-Output "LOG:warning|  [FASE 4] No se pudo eliminar de inmediato (en uso): $target"
+            try {
+                Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop
+                $deletedDirs++
+            } catch {
+                Write-Output "LOG:warning|  [FASE 4] No se pudo eliminar de inmediato (en uso): $target"
+            }
+        }
+    } else {
+        Write-Output "LOG:output|  [FASE 4] Enviando carpeta residual a la Papelera de Reciclaje: $target"
+        try {
+            [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($target, 'OnlyErrorDialogs', 'SendToRecycleBin')
+            $deletedDirs++
+        } catch {
+            Write-Output "LOG:warning|  [FASE 4] No se pudo mover a la Papelera (en uso o bloqueada): $target"
         }
     }
 }
@@ -3913,6 +4067,7 @@ $gpus = @($regAdapters | ForEach-Object {
         DriverVersion = $nvDriverDisplay
         RawDriverVersion = $drvVer
         DriverDate = $drvDate
+        DeviceId = $_.MatchingDeviceId
         Status = "OK"
         AdapterRAM = $vramBytes
         VideoProcessor = $desc
@@ -4043,7 +4198,8 @@ $result | ConvertTo-Json -Depth 4
 });
 
 ipcMain.on('gpu:install-package', (event, { pkgId, source, name }) => {
-  event.sender.send('gpu:install-log', { type: 'info', text: `▶ Iniciando proceso para ${name || pkgId}...\n` });
+  const dispName = name || pkgId;
+  event.sender.send('gpu:install-log', { type: 'info', text: tMain('gpu_log_starting', { name: dispName }) });
 
   let args = ['install', '--id', pkgId, '--exact', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'];
   if (source) {
@@ -4069,20 +4225,20 @@ ipcMain.on('gpu:install-package', (event, { pkgId, source, name }) => {
 
     if (isSuccess) {
       if (isUpToDate) {
-        event.sender.send('gpu:install-log', { type: 'success', text: `\n✔ ${name || pkgId} ya está instalado y actualizado a la última versión disponible.\n` });
+        event.sender.send('gpu:install-log', { type: 'success', text: tMain('gpu_log_already_uptodate', { name: dispName }) });
         event.sender.send('gpu:install-done', { success: true, pkgId, alreadyUpToDate: true });
       } else {
-        event.sender.send('gpu:install-log', { type: 'success', text: `\n✔ Operación completada con éxito para ${name || pkgId}.\n` });
+        event.sender.send('gpu:install-log', { type: 'success', text: tMain('gpu_log_completed', { name: dispName }) });
         event.sender.send('gpu:install-done', { success: true, pkgId });
       }
     } else {
-      event.sender.send('gpu:install-log', { type: 'error', text: `\n✖ Error durante la instalación (Código: ${code}).\n` });
+      event.sender.send('gpu:install-log', { type: 'error', text: tMain('gpu_log_failed_code', { code }) });
       event.sender.send('gpu:install-done', { success: false, pkgId, code });
     }
   });
 
   wingetProc.on('error', (err) => {
-    event.sender.send('gpu:install-log', { type: 'error', text: `✖ No se pudo iniciar el instalador: ${err.message}\n` });
+    event.sender.send('gpu:install-log', { type: 'error', text: tMain('gpu_log_spawn_err', { err: err.message }) });
     event.sender.send('gpu:install-done', { success: false, error: err.message });
   });
 });
@@ -4093,14 +4249,608 @@ ipcMain.handle('gpu:launch-app', async (event, appIdOrPath) => {
   return new Promise((resolve) => {
     let cmd = '';
     if (appIdOrPath.includes('!')) {
-      cmd = `Start-Process 'explorer.exe' 'shell:AppsFolder\\${appIdOrPath}'`;
+      cmd = `Start-Process 'explorer.exe' 'shell:AppsFolder\\${appIdOrPath.replace(/'/g, "''")}'`;
     } else {
-      cmd = `Start-Process '${appIdOrPath}'`;
+      cmd = `Start-Process '${appIdOrPath.replace(/'/g, "''")}'`;
     }
 
-    const ps = spawn('powershell.exe', ['-NoProfile', '-Command', cmd]);
+    const ps = spawn('powershell.exe', ['-NoProfile', '-Command', cmd], { windowsHide: true });
     ps.on('close', (code) => resolve({ success: code === 0 }));
     ps.on('error', (err) => resolve({ success: false, error: err.message }));
+  });
+});
+
+// ─── Official GPU Driver Update Detection & Direct Downloader (NVIDIA / AMD / Intel) ───
+let nvidiaProductLookupCache = { timestamp: 0, entries: [] };
+let activeGpuDriverDownload = null;
+
+function httpsGetText(urlStr, timeoutMs = 10000, maxRedirects = 4) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try {
+      parsed = new URL(urlStr);
+    } catch (err) {
+      return reject(err);
+    }
+    if (parsed.protocol !== 'https:') {
+      return reject(new Error('HTTPS required for driver metadata lookup'));
+    }
+
+    const req = https.get(urlStr, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Wingetix/1.2.1',
+        'Accept': 'application/json, application/xml, text/xml, */*'
+      }
+    }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+        res.resume();
+        if (maxRedirects <= 0) return reject(new Error('Too many redirects'));
+        const nextUrl = new URL(res.headers.location, urlStr).toString();
+        return httpsGetText(nextUrl, timeoutMs, maxRedirects - 1).then(resolve).catch(reject);
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    });
+
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error('Request timed out'));
+    });
+    req.on('error', reject);
+  });
+}
+
+function extractNvidiaVersionFromWddm(rawWddm) {
+  if (!rawWddm || typeof rawWddm !== 'string') return '';
+  const clean = rawWddm.trim();
+  if (/^\d{3}\.\d{2}$/.test(clean)) return clean;
+  const parts = clean.split('.');
+  if (parts.length === 4) {
+    const p2 = parts[2].replace(/\D/g, '');
+    const p3 = parts[3].replace(/\D/g, '').padStart(4, '0');
+    const combined = (p2 + p3).slice(-5);
+    if (combined.length === 5) {
+      return `${combined.slice(0, 3)}.${combined.slice(3)}`;
+    }
+  }
+  return '';
+}
+
+function compareDriverVersions(verA, verB) {
+  if (!verA || !verB) return 0;
+  const aParts = String(verA).replace(/^v/i, '').trim().split('.').map(n => parseInt(n, 10) || 0);
+  const bParts = String(verB).replace(/^v/i, '').trim().split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(aParts.length, bParts.length);
+  for (let i = 0; i < len; i++) {
+    const a = aParts[i] || 0;
+    const b = bParts[i] || 0;
+    if (a > b) return 1;
+    if (a < b) return -1;
+  }
+  return 0;
+}
+
+function normalizeGpuModelName(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/\(tm\)|\(r\)|®|™/gi, '')
+    .replace(/\bnvidia\b/g, '')
+    .replace(/\bgraphics\b/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+async function getNvidiaProductLookupEntries() {
+  const SIX_HOURS = 6 * 60 * 60 * 1000;
+  if (nvidiaProductLookupCache.entries.length > 0 && (Date.now() - nvidiaProductLookupCache.timestamp) < SIX_HOURS) {
+    return nvidiaProductLookupCache.entries;
+  }
+  const xml = await httpsGetText('https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3', 10000);
+  const entries = [];
+  const regex = /<LookupValue\s+ParentID="(\d+)"[^>]*>\s*<Name>([^<]+)<\/Name>\s*<Value>(\d+)<\/Value>\s*<\/LookupValue>/gi;
+  let match;
+  while ((match = regex.exec(xml)) !== null) {
+    const psid = parseInt(match[1], 10);
+    const rawName = match[2].trim();
+    const pfid = parseInt(match[3], 10);
+    if (psid && pfid && rawName) {
+      const isLaptopEntry = /\b(laptop|notebook|mobile|max-q)\b/i.test(rawName);
+      entries.push({
+        psid,
+        pfid,
+        rawName,
+        normName: normalizeGpuModelName(rawName),
+        isLaptop: isLaptopEntry
+      });
+    }
+  }
+  if (entries.length > 0) {
+    nvidiaProductLookupCache = { timestamp: Date.now(), entries };
+  }
+  return entries;
+}
+
+async function resolveNvidiaProductIds(gpuName) {
+  const isLaptopGpu = /\b(laptop|notebook|mobile|max-q)\b/i.test(gpuName || '');
+  const normTarget = normalizeGpuModelName(gpuName);
+
+  try {
+    const entries = await getNvidiaProductLookupEntries();
+    // 1. Exact normalized match respecting Desktop vs Laptop
+    const exactMatch = entries.find(e => e.normName === normTarget && e.isLaptop === isLaptopGpu) ||
+                       entries.find(e => e.normName === normTarget);
+    if (exactMatch) {
+      return { psid: exactMatch.psid, pfid: exactMatch.pfid, matchedModel: exactMatch.rawName };
+    }
+
+    // 2. Strip OEM suffixes (e.g. "16GB", "OC") and match longest entry contained in target
+    const candidates = entries
+      .filter(e => e.isLaptop === isLaptopGpu && e.normName.length >= 6 && (normTarget.includes(e.normName) || e.normName.includes(normTarget)))
+      .sort((a, b) => b.normName.length - a.normName.length);
+    if (candidates.length > 0) {
+      return { psid: candidates[0].psid, pfid: candidates[0].pfid, matchedModel: candidates[0].rawName };
+    }
+  } catch (err) {
+    console.warn('[GPU] NVIDIA XML lookup fallback triggered:', err.message);
+  }
+
+  // 3. Verified Series Fallbacks (Desktop vs Laptop)
+  const low = (gpuName || '').toLowerCase();
+  if (low.includes('rtx 50')) return isLaptopGpu ? { psid: 133, pfid: 1075 } : { psid: 131, pfid: 1068 };
+  if (low.includes('rtx 40')) return isLaptopGpu ? { psid: 129, pfid: 1002 } : { psid: 127, pfid: 995 };
+  if (low.includes('rtx 30')) return isLaptopGpu ? { psid: 123, pfid: 952 } : { psid: 120, pfid: 929 };
+  if (low.includes('rtx 20')) return isLaptopGpu ? { psid: 115, pfid: 891 } : { psid: 107, pfid: 879 };
+  if (low.includes('gtx 16')) return isLaptopGpu ? { psid: 116, pfid: 896 } : { psid: 112, pfid: 899 };
+  if (low.includes('gtx 10')) return isLaptopGpu ? { psid: 102, pfid: 822 } : { psid: 101, pfid: 816 };
+  if (low.includes('gtx 9'))  return isLaptopGpu ? { psid: 99, pfid: 758 }  : { psid: 98, pfid: 755 };
+  return null;
+}
+
+function parseNvidiaReleaseHighlights(rawReleaseNotes, lang = 'en') {
+  if (!rawReleaseNotes) return [];
+  let decoded = String(rawReleaseNotes);
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch (_) {}
+
+  const cleanText = decoded
+    .replace(/<li[^>]*>/gi, '\n• ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>|<\/div>|<\/b>|<\/strong>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>');
+
+  const lines = cleanText
+    .split(/\r?\n/)
+    .map(l => l.replace(/^[•\-*\s]+/, '').trim())
+    .filter(l => l.length >= 22 && l.length <= 220 && !/^release notes|^issues|^open issues/i.test(l));
+
+  const unique = [];
+  for (const line of lines) {
+    if (!unique.some(u => u.toLowerCase() === line.toLowerCase())) {
+      unique.push(line);
+    }
+    if (unique.length >= 4) break;
+  }
+
+  if (unique.length === 0) {
+    return lang === 'es'
+      ? [
+          'Soporte y perfiles Game Ready optimizados para los lanzamientos más recientes.',
+          'Mejoras de rendimiento en DLSS, Ray Tracing y reducción de latencia del sistema.',
+          'Paquete oficial DCH certificado por Microsoft (WHQL).'
+        ]
+      : [
+          'Optimized Game Ready profiles and support for the latest game releases.',
+          'DLSS, Ray Tracing performance optimizations, and system latency reductions.',
+          'Official Microsoft WHQL-certified DCH driver package.'
+        ];
+  }
+  return unique;
+}
+
+function queryWindowsUpdateGpuDrivers(targetGpus) {
+  return new Promise((resolve) => {
+    if (!Array.isArray(targetGpus) || targetGpus.length === 0) {
+      return resolve([]);
+    }
+    const psScript = `
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'SilentlyContinue'
+try {
+  $session = New-Object -ComObject Microsoft.Update.Session
+  $searcher = $session.CreateUpdateSearcher()
+  $searcher.Online = $true
+  $res = $searcher.Search("IsInstalled=0 and Type='Driver'")
+  $items = @()
+  foreach ($u in $res.Updates) {
+    $cls = ($u.DriverClass | Out-String).Trim()
+    $title = ($u.Title | Out-String).Trim()
+    $mfg = ($u.DriverManufacturer | Out-String).Trim()
+    $model = ($u.DriverModel | Out-String).Trim()
+    if ($cls -match 'Display' -or $title -match 'AMD|Radeon|Intel|Arc|Iris|Display' -or $mfg -match 'AMD|Advanced Micro|Intel') {
+      $ver = ''
+      try { if ($u.DriverVerDate) { $ver = $u.DriverVerDate.ToString('yyyy-MM-dd') } } catch {}
+      $sizeMb = ''
+      try { if ($u.MaxDownloadSize -gt 0) { $sizeMb = "{0:N0} MB" -f ($u.MaxDownloadSize / 1MB) } } catch {}
+      $items += [PSCustomObject]@{
+        Title = $title
+        Manufacturer = $mfg
+        Model = $model
+        DriverDate = $ver
+        FileSize = $sizeMb
+      }
+    }
+  }
+  $items | ConvertTo-Json -Compress
+} catch {
+  Write-Output "[]"
+}
+`;
+    const tmp = path.join(os.tmpdir(), `wg_wudrv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.ps1`);
+    try {
+      fs.writeFileSync(tmp, '\ufeff' + psScript, 'utf8');
+    } catch (_) {
+      return resolve([]);
+    }
+
+    let finished = false;
+    const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', tmp], { windowsHide: true });
+    let out = '';
+    const timer = setTimeout(() => {
+      if (!finished) {
+        finished = true;
+        try { ps.kill(); } catch (_) {}
+        try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (_) {}
+        resolve([]);
+      }
+    }, 8500);
+
+    ps.stdout.on('data', d => { out += d.toString(); });
+    ps.on('close', () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (_) {}
+      try {
+        const parsed = JSON.parse(out.trim() || '[]');
+        resolve(Array.isArray(parsed) ? parsed : (parsed ? [parsed] : []));
+      } catch (_) {
+        resolve([]);
+      }
+    });
+    ps.on('error', () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (_) {}
+      resolve([]);
+    });
+  });
+}
+
+function isAllowedGpuDriverDownloadUrl(urlStr) {
+  try {
+    const u = new URL(urlStr);
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    return (
+      host === 'download.nvidia.com' ||
+      host.endsWith('.download.nvidia.com') ||
+      host.endsWith('.nvidia.com') ||
+      host.endsWith('.amd.com') ||
+      host.endsWith('.intel.com') ||
+      host.endsWith('.windowsupdate.com')
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+ipcMain.handle('gpu:check-driver-updates', async (_event, payload = {}) => {
+  try {
+    const gpus = Array.isArray(payload.gpus) ? payload.gpus : [];
+    const branch = payload.branch === 'studio' ? 'studio' : 'gameready';
+    const settings = loadAppSettings();
+    const lang = settings.language === 'es' ? 'es' : 'en';
+    const langCode = lang === 'es' ? 1034 : 1033;
+
+    // Detect Windows 11 (build >= 22000 -> osID 135) vs Windows 10 64-bit (osID 57)
+    const osBuild = parseInt(String(os.release() || '').split('.')[2] || '0', 10);
+    const nvidiaOsId = osBuild >= 22000 ? 135 : 57;
+    const upCRD = branch === 'studio' ? 1 : 0;
+
+    const updatesByGpu = {};
+    const nonNvidiaGpus = [];
+
+    for (const gpu of gpus) {
+      if (!gpu || !gpu.Name) continue;
+      const gpuName = gpu.Name.trim();
+      const nameLow = gpuName.toLowerCase();
+
+      if (nameLow.includes('nvidia') || nameLow.includes('geforce') || nameLow.includes('quadro') || nameLow.includes('rtx')) {
+        const installedVer = (gpu.NvidiaSmi && gpu.NvidiaSmi.DriverVersion)
+          ? String(gpu.NvidiaSmi.DriverVersion).trim()
+          : extractNvidiaVersionFromWddm(gpu.RawDriverVersion || gpu.DriverVersion || '');
+
+        const ids = await resolveNvidiaProductIds(gpuName);
+        if (ids && ids.psid && ids.pfid) {
+          const apiUrl = `https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid=${ids.psid}&pfid=${ids.pfid}&osID=${nvidiaOsId}&languageCode=${langCode}&isWHQL=1&dch=1&upCRD=${upCRD}&numberOfResults=1`;
+          try {
+            const rawJson = await httpsGetText(apiUrl, 10000);
+            const parsed = JSON.parse(rawJson);
+            const info = parsed && Array.isArray(parsed.IDS) && parsed.IDS[0] && parsed.IDS[0].downloadInfo;
+            if (info && info.Version) {
+              const latestVer = String(info.Version).trim();
+              const hasUpdate = installedVer ? compareDriverVersions(latestVer, installedVer) > 0 : true;
+              const downloadUrl = String(info.DownloadURL || '').trim();
+              const detailsUrl = String(info.DetailsURL || '').trim();
+              const fileSize = String(info.DownloadURLFileSize || '').trim();
+              const releaseDate = String(info.ReleaseDateTime || '').trim();
+              const branchLabel = upCRD === 1 ? 'Studio Driver' : 'Game Ready';
+
+              updatesByGpu[gpuName] = {
+                gpuName,
+                vendor: 'nvidia',
+                hasUpdate,
+                currentVersion: installedVer || (gpu.RawDriverVersion || ''),
+                latestVersion: latestVer,
+                branchLabel,
+                releaseDate,
+                fileSize,
+                downloadUrl: isAllowedGpuDriverDownloadUrl(downloadUrl) ? downloadUrl : '',
+                detailsUrl: detailsUrl.startsWith('https://') ? detailsUrl : '',
+                highlights: parseNvidiaReleaseHighlights(info.ReleaseNotes, lang)
+              };
+            }
+          } catch (apiErr) {
+            console.warn(`[GPU] NVIDIA driver query failed for ${gpuName}:`, apiErr.message);
+          }
+        }
+      } else if (nameLow.includes('amd') || nameLow.includes('radeon') || nameLow.includes('intel') || nameLow.includes('arc') || nameLow.includes('iris')) {
+        nonNvidiaGpus.push(gpu);
+      }
+    }
+
+    if (nonNvidiaGpus.length > 0 && payload.includeWindowsUpdate !== false) {
+      const wuDrivers = await queryWindowsUpdateGpuDrivers(nonNvidiaGpus);
+      for (const gpu of nonNvidiaGpus) {
+        const gpuName = gpu.Name.trim();
+        const low = gpuName.toLowerCase();
+        const isAmd = low.includes('amd') || low.includes('radeon');
+        const matchedWu = wuDrivers.find(d => {
+          const hay = `${d.Title || ''} ${d.Manufacturer || ''} ${d.Model || ''}`.toLowerCase();
+          return isAmd ? (hay.includes('amd') || hay.includes('radeon') || hay.includes('advanced micro')) : (hay.includes('intel') || hay.includes('arc') || hay.includes('iris'));
+        });
+
+        if (matchedWu) {
+          const verMatch = String(matchedWu.Title || '').match(/(\d+\.\d+\.\d+\.\d+)/);
+          const latestVer = verMatch ? verMatch[1] : (matchedWu.DriverDate || 'WHQL Update');
+          const curVer = gpu.RawDriverVersion || gpu.DriverVersion || '';
+          if (!verMatch || !curVer || compareDriverVersions(latestVer, curVer) > 0) {
+            updatesByGpu[gpuName] = {
+              gpuName,
+              vendor: isAmd ? 'amd' : 'intel',
+              hasUpdate: true,
+              currentVersion: curVer,
+              latestVersion: latestVer,
+              branchLabel: 'WHQL',
+              releaseDate: matchedWu.DriverDate || '',
+              fileSize: matchedWu.FileSize || '',
+              downloadUrl: '',
+              useWindowsUpdateSettings: true,
+              detailsUrl: isAmd ? 'https://www.amd.com/en/support/download/drivers.html' : 'https://www.intel.com/content/www/us/en/download-center/home.html',
+              highlights: lang === 'es'
+                ? [
+                    `Actualización oficial detectada en Windows Update: ${matchedWu.Title}`,
+                    'Controlador WDDM certificado por Microsoft (WHQL) para tu adaptador integrado/dedicado.'
+                  ]
+                : [
+                    `Official driver update detected via Windows Update: ${matchedWu.Title}`,
+                    'Microsoft WHQL-certified WDDM graphics driver package for your adapter.'
+                  ]
+            };
+          }
+        }
+      }
+    }
+
+    const updateList = Object.values(updatesByGpu).filter(u => u && u.hasUpdate);
+    return {
+      success: true,
+      updatesByGpu,
+      anyUpdateAvailable: updateList.length > 0,
+      updateCount: updateList.length
+    };
+  } catch (err) {
+    return { success: false, error: err.message, updatesByGpu: {}, anyUpdateAvailable: false };
+  }
+});
+
+ipcMain.on('gpu:cancel-driver-download', () => {
+  if (activeGpuDriverDownload) {
+    activeGpuDriverDownload.cancelled = true;
+    try { activeGpuDriverDownload.req?.destroy(); } catch (_) {}
+    try { activeGpuDriverDownload.fileStream?.close(); } catch (_) {}
+    if (activeGpuDriverDownload.destPath && fs.existsSync(activeGpuDriverDownload.destPath)) {
+      try { fs.unlinkSync(activeGpuDriverDownload.destPath); } catch (_) {}
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setProgressBar(-1);
+    }
+    activeGpuDriverDownload = null;
+  }
+});
+
+ipcMain.handle('gpu:download-and-install-driver', async (event, opts = {}) => {
+  const { downloadUrl, latestVersion, gpuName } = opts || {};
+  if (!downloadUrl || !isAllowedGpuDriverDownloadUrl(downloadUrl)) {
+    return { success: false, error: 'Invalid or untrusted official driver download URL.' };
+  }
+  if (activeGpuDriverDownload) {
+    return { success: false, error: 'A GPU driver download is already in progress.' };
+  }
+
+  const downloadBaseDir = isPortableMode
+    ? path.join(portableDataDir, 'updates')
+    : path.join(os.tmpdir(), 'WingetixGpuDriver');
+
+  try {
+    fs.mkdirSync(downloadBaseDir, { recursive: true });
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+
+  const rawFileName = path.basename(new URL(downloadUrl).pathname) || `NVIDIA_Driver_${latestVersion || 'latest'}.exe`;
+  const safeFileName = rawFileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const destPath = path.join(downloadBaseDir, safeFileName);
+
+  const sendProgress = (payload) => {
+    if (!event.sender.isDestroyed()) {
+      event.sender.send('gpu:driver-download-progress', payload);
+    }
+  };
+
+  return new Promise((resolve) => {
+    const state = { cancelled: false, req: null, fileStream: null, destPath };
+    activeGpuDriverDownload = state;
+
+    const doDownload = (targetUrl, redirectsLeft = 4) => {
+      if (!isAllowedGpuDriverDownloadUrl(targetUrl)) {
+        activeGpuDriverDownload = null;
+        return resolve({ success: false, error: 'Redirected outside trusted vendor domain.' });
+      }
+
+      const req = https.get(targetUrl, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Wingetix/1.2.1' }
+      }, (res) => {
+        if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+          res.resume();
+          if (redirectsLeft <= 0) {
+            activeGpuDriverDownload = null;
+            return resolve({ success: false, error: 'Too many redirects while downloading driver.' });
+          }
+          const nextUrl = new URL(res.headers.location, targetUrl).toString();
+          return doDownload(nextUrl, redirectsLeft - 1);
+        }
+
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume();
+          activeGpuDriverDownload = null;
+          return resolve({ success: false, error: `HTTP ${res.statusCode}` });
+        }
+
+        const totalBytes = parseInt(res.headers['content-length'] || '0', 10);
+        let downloadedBytes = 0;
+        const startTime = Date.now();
+        let lastEmit = 0;
+
+        const fileStream = fs.createWriteStream(destPath);
+        state.fileStream = fileStream;
+
+        res.on('data', (chunk) => {
+          if (state.cancelled) return;
+          downloadedBytes += chunk.length;
+          const now = Date.now();
+          if (now - lastEmit >= 180 || (totalBytes > 0 && downloadedBytes >= totalBytes)) {
+            lastEmit = now;
+            const elapsedSec = Math.max(0.2, (now - startTime) / 1000);
+            const speedMBps = (downloadedBytes / (1024 * 1024)) / elapsedSec;
+            const percent = totalBytes > 0 ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)) : 0;
+            if (mainWindow && !mainWindow.isDestroyed() && totalBytes > 0) {
+              mainWindow.setProgressBar(percent / 100);
+            }
+            sendProgress({
+              phase: 'downloading',
+              gpuName,
+              latestVersion,
+              percent,
+              downloadedMB: (downloadedBytes / (1024 * 1024)).toFixed(1),
+              totalMB: totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(1) : '',
+              speedMBps: speedMBps.toFixed(1)
+            });
+          }
+        });
+
+        res.pipe(fileStream);
+
+        fileStream.on('finish', () => {
+          fileStream.close(() => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.setProgressBar(-1);
+            }
+            if (state.cancelled) {
+              try { if (fs.existsSync(destPath)) fs.unlinkSync(destPath); } catch (_) {}
+              return resolve({ success: false, cancelled: true });
+            }
+            activeGpuDriverDownload = null;
+
+            // Verify PE executable header ('MZ') and minimum size (> 5 MB)
+            try {
+              const stat = fs.statSync(destPath);
+              const fd = fs.openSync(destPath, 'r');
+              const hdr = Buffer.alloc(2);
+              fs.readSync(fd, hdr, 0, 2, 0);
+              fs.closeSync(fd);
+              if (stat.size < 5 * 1024 * 1024 || hdr.toString('ascii') !== 'MZ') {
+                fs.unlinkSync(destPath);
+                return resolve({ success: false, error: 'Downloaded file failed executable integrity check.' });
+              }
+            } catch (verErr) {
+              return resolve({ success: false, error: verErr.message });
+            }
+
+            sendProgress({ phase: 'launching', gpuName, latestVersion, percent: 100 });
+
+            // Launch official vendor installer cleanly via shell / elevated Start-Process
+            shell.openPath(destPath).then((openErr) => {
+              if (openErr) {
+                const psLaunch = spawn('powershell.exe', [
+                  '-NoProfile',
+                  '-Command',
+                  `Start-Process -FilePath '${destPath.replace(/'/g, "''")}'`
+                ], { windowsHide: true, detached: true, stdio: 'ignore' });
+                psLaunch.unref();
+              }
+              resolve({ success: true, filePath: destPath });
+            }).catch((err) => {
+              resolve({ success: false, error: err.message });
+            });
+          });
+        });
+
+        fileStream.on('error', (err) => {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(-1);
+          activeGpuDriverDownload = null;
+          try { if (fs.existsSync(destPath)) fs.unlinkSync(destPath); } catch (_) {}
+          resolve({ success: false, error: err.message });
+        });
+      });
+
+      state.req = req;
+      req.on('error', (err) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(-1);
+        const wasCancelled = state.cancelled;
+        activeGpuDriverDownload = null;
+        try { if (fs.existsSync(destPath)) fs.unlinkSync(destPath); } catch (_) {}
+        if (wasCancelled) {
+          resolve({ success: false, cancelled: true });
+        } else {
+          resolve({ success: false, error: err.message });
+        }
+      });
+    };
+
+    doDownload(downloadUrl);
   });
 });
 
@@ -4117,12 +4867,13 @@ function runElevatedPsScript(scriptContent) {
 
     const actualElevatedScript = scriptContent.replace(/__OUT_JSON__/g, tmpJson.replace(/'/g, "''"));
 
+    const uacErrText = tMain('uac_cancelled_or_denied').replace(/"/g, '`"');
     const launcherContent = `
 $ErrorActionPreference = 'Stop'
 try {
   $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '${tmpScript.replace(/'/g, "''")}') -Verb RunAs -Wait -PassThru -WindowStyle Hidden
 } catch {
-  $json = @{ success = $false; error = "Operación cancelada o rechazada en el diálogo de Administrador (UAC)." } | ConvertTo-Json -Compress
+  $json = @{ success = $false; error = "${uacErrText}" } | ConvertTo-Json -Compress
   [System.IO.File]::WriteAllText('${tmpJson.replace(/'/g, "''")}', $json, [System.Text.Encoding]::UTF8)
 }
 `;
@@ -4536,11 +5287,64 @@ ipcMain.handle('restore:delete-all', async () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// APP SELF-UPDATER (GitHub Releases)
+// APP SELF-UPDATER (GitHub Releases — Cryptographically Hardened with SHA-256)
 // ═══════════════════════════════════════════════════════════════════════════════
 const GITHUB_OWNER = 'joselyky';
 const GITHUB_REPO = 'Wingetix';
-const APP_CURRENT_VERSION = app.getVersion() || '1.2.0';
+const APP_CURRENT_VERSION = app.getVersion() || '1.2.1';
+
+// Private main-process state: renderer cannot spoof paths or bypass SHA-256 checks
+let pendingReleaseAssetMeta = null;
+let lastVerifiedUpdateAsset = null;
+
+function isTrustedWingetixReleaseUrl(urlStr, allowCdnRedirect = false) {
+  try {
+    const u = new URL(urlStr);
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    const expectedPrefix = `/${GITHUB_OWNER.toLowerCase()}/${GITHUB_REPO.toLowerCase()}/releases/download/`;
+    if (host === 'github.com' && u.pathname.toLowerCase().startsWith(expectedPrefix)) {
+      return true;
+    }
+    if (
+      allowCdnRedirect &&
+      (host === 'objects.githubusercontent.com' ||
+       host === 'release-assets.githubusercontent.com' ||
+       host.endsWith('.githubusercontent.com'))
+    ) {
+      return true;
+    }
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+function computeFileSha256(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', chunk => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('hex').toLowerCase()));
+    stream.on('error', reject);
+  });
+}
+
+function extractSha256FromTextForAsset(text, assetName) {
+  if (!text || typeof text !== 'string') return '';
+  const lines = text.split(/\r?\n/);
+  const baseLower = String(assetName || '').toLowerCase();
+  const dotVariant = baseLower.replace(/\s+/g, '.');
+
+  for (const line of lines) {
+    const low = line.toLowerCase();
+    if ((baseLower && low.includes(baseLower)) || (dotVariant && low.includes(dotVariant))) {
+      const m = line.match(/\b([a-f0-9]{64})\b/i);
+      if (m) return m[1].toLowerCase();
+    }
+  }
+  return '';
+}
 
 /**
  * Compare two semver version strings.
@@ -4641,6 +5445,32 @@ async function checkAppUpdatesCore(opts = {}) {
     const isNewer = isNewerVersion(latestVersion, currentVersion);
 
     const asset = selectReleaseAsset(release.assets);
+    const checksumsAsset = Array.isArray(release.assets)
+      ? release.assets.find(a => /^sha256sums\.txt$|\.sha256$/i.test(a.name || ''))
+      : null;
+
+    let expectedSha256 = '';
+    if (asset && typeof asset.digest === 'string') {
+      const dm = asset.digest.match(/^sha256:([a-f0-9]{64})$/i);
+      if (dm) expectedSha256 = dm[1].toLowerCase();
+    }
+    if (!expectedSha256 && asset && release.body) {
+      expectedSha256 = extractSha256FromTextForAsset(release.body, asset.name);
+    }
+
+    const downloadUrl = (asset && isTrustedWingetixReleaseUrl(asset.browser_download_url, false))
+      ? asset.browser_download_url
+      : null;
+
+    pendingReleaseAssetMeta = downloadUrl ? {
+      version: latestVersion,
+      assetName: asset.name,
+      downloadUrl,
+      expectedSha256,
+      checksumsUrl: (checksumsAsset && isTrustedWingetixReleaseUrl(checksumsAsset.browser_download_url, false))
+        ? checksumsAsset.browser_download_url
+        : null
+    } : null;
 
     const result = {
       updateAvailable: isNewer,
@@ -4648,12 +5478,13 @@ async function checkAppUpdatesCore(opts = {}) {
       latestVersion,
       releaseTag: release.tag_name,
       releaseName: release.name || release.tag_name,
-      releaseNotes: release.body || 'Sin notas de la versión proporcionadas.',
+      releaseNotes: release.body || 'No release notes provided.',
       publishedAt: release.published_at,
       htmlUrl: release.html_url,
       assetName: asset ? asset.name : null,
       assetSize: asset ? asset.size : 0,
-      downloadUrl: asset ? asset.browser_download_url : null
+      downloadUrl,
+      sha256: expectedSha256 || null
     };
 
     return result;
@@ -4666,38 +5497,76 @@ async function checkAppUpdatesCore(opts = {}) {
   }
 }
 
+async function resolveExpectedUpdateSha256(meta) {
+  if (!meta) return '';
+  if (meta.expectedSha256 && /^[a-f0-9]{64}$/i.test(meta.expectedSha256)) {
+    return meta.expectedSha256.toLowerCase();
+  }
+  if (meta.checksumsUrl && isTrustedWingetixReleaseUrl(meta.checksumsUrl, false)) {
+    try {
+      const txt = await httpsGetText(meta.checksumsUrl, 10000);
+      const parsedHash = extractSha256FromTextForAsset(txt, meta.assetName) ||
+                         ((txt.trim().match(/^([a-f0-9]{64})\b/i) || [])[1] || '');
+      if (parsedHash) {
+        meta.expectedSha256 = parsedHash.toLowerCase();
+        return meta.expectedSha256;
+      }
+    } catch (_) {}
+  }
+  return '';
+}
+
 /**
- * Download update asset stream with progress events.
+ * Download update asset stream over HTTPS with strict origin & SHA-256 verification.
  */
 function downloadUpdateAsset(downloadUrl, assetName, onProgress) {
   return new Promise((resolve, reject) => {
-    const updateDir = path.join(os.tmpdir(), 'WingetixUpdate');
+    if (!isTrustedWingetixReleaseUrl(downloadUrl, false)) {
+      return reject(new Error('Untrusted update origin rejected. Only official GitHub Releases are allowed.'));
+    }
+
+    const updateDir = isPortableMode
+      ? path.join(portableDataDir, 'updates')
+      : path.join(os.tmpdir(), 'WingetixUpdate');
     if (!fs.existsSync(updateDir)) {
       fs.mkdirSync(updateDir, { recursive: true });
     }
 
-    const safeName = assetName ? path.basename(assetName) : `Wingetix-Update-${Date.now()}.exe`;
+    // Clean any stale installers inside updateDir before downloading
+    try {
+      for (const oldFile of fs.readdirSync(updateDir)) {
+        if (/^Wingetix.*\.exe$/i.test(oldFile)) {
+          try { fs.unlinkSync(path.join(updateDir, oldFile)); } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    const safeName = assetName
+      ? path.basename(assetName).replace(/[^a-zA-Z0-9._ -]/g, '_')
+      : `Wingetix-Update-${Date.now()}.exe`;
     const destPath = path.join(updateDir, safeName);
 
-    const makeRequest = (currentUrl, redirectsLeft = 5) => {
-      if (redirectsLeft <= 0) return reject(new Error('Demasiadas redirecciones durante la descarga'));
+    const makeRequest = (currentUrl, redirectsLeft = 5, isRedirect = false) => {
+      if (redirectsLeft <= 0) return reject(new Error('Too many HTTP redirects during update download'));
+      if (!isTrustedWingetixReleaseUrl(currentUrl, isRedirect)) {
+        return reject(new Error('Blocked redirect outside official GitHub Release storage'));
+      }
 
-      const parsed = new URL(currentUrl);
-      const client = parsed.protocol === 'https:' ? https : http;
-
-      const req = client.get(currentUrl, {
+      const req = https.get(currentUrl, {
         headers: {
-          'User-Agent': 'Wingetix-AutoUpdater',
+          'User-Agent': 'Wingetix-AutoUpdater/1.2.1',
           'Accept': 'application/octet-stream'
         }
       }, res => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
           const nextUrl = new URL(res.headers.location, currentUrl).href;
-          return makeRequest(nextUrl, redirectsLeft - 1);
+          return makeRequest(nextUrl, redirectsLeft - 1, true);
         }
 
         if (res.statusCode !== 200) {
-          return reject(new Error(`Fallo en la descarga HTTP ${res.statusCode}: ${res.statusMessage || ''}`));
+          res.resume();
+          return reject(new Error(`HTTP ${res.statusCode}: ${res.statusMessage || 'Download error'}`));
         }
 
         const total = parseInt(res.headers['content-length'] || '0', 10);
@@ -4742,11 +5611,11 @@ function downloadUpdateAsset(downloadUrl, assetName, onProgress) {
       req.on('error', reject);
       req.setTimeout(120000, () => {
         req.destroy();
-        reject(new Error('Tiempo de espera agotado al descargar la actualización'));
+        reject(new Error('Update download timed out'));
       });
     };
 
-    makeRequest(downloadUrl);
+    makeRequest(downloadUrl, 5, false);
   });
 }
 
@@ -4758,34 +5627,77 @@ ipcMain.handle('app:check-for-updates', async (_event, opts = {}) => {
   return result;
 });
 
-ipcMain.handle('app:download-update', async (_event, data = {}) => {
-  const { downloadUrl, assetName } = data;
-  if (!downloadUrl) {
-    return { success: false, error: 'URL de descarga no proporcionada' };
+ipcMain.handle('app:download-update', async (_event) => {
+  lastVerifiedUpdateAsset = null;
+  if (!pendingReleaseAssetMeta) {
+    await checkAppUpdatesCore({ silent: true });
+  }
+  if (!pendingReleaseAssetMeta || !pendingReleaseAssetMeta.downloadUrl) {
+    return { success: false, error: 'No verified official GitHub Release asset is available to download.' };
   }
 
   try {
-    const filePath = await downloadUpdateAsset(downloadUrl, assetName, (progress) => {
-      try {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('app:update-download-progress', progress);
-        }
-      } catch (_) { }
-    });
-    return { success: true, filePath };
+    const expectedSha256 = await resolveExpectedUpdateSha256(pendingReleaseAssetMeta);
+    if (!expectedSha256) {
+      return {
+        success: false,
+        error: 'Official SHA-256 checksum missing on GitHub Release. Update aborted for security.'
+      };
+    }
+
+    const filePath = await downloadUpdateAsset(
+      pendingReleaseAssetMeta.downloadUrl,
+      pendingReleaseAssetMeta.assetName,
+      (progress) => {
+        try {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('app:update-download-progress', progress);
+          }
+        } catch (_) { }
+      }
+    );
+
+    const actualSha256 = await computeFileSha256(filePath);
+    if (actualSha256 !== expectedSha256) {
+      try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (_) {}
+      return {
+        success: false,
+        error: `SHA-256 cryptographic verification failed (expected ${expectedSha256.slice(0, 12)}..., got ${actualSha256.slice(0, 12)}...). Corrupt or tampered file deleted.`
+      };
+    }
+
+    lastVerifiedUpdateAsset = {
+      filePath,
+      sha256: actualSha256,
+      version: pendingReleaseAssetMeta.version
+    };
+
+    return { success: true, filePath, sha256: actualSha256 };
   } catch (err) {
     return { success: false, error: err.message };
   }
 });
 
-ipcMain.handle('app:install-update', async (_event, filePath) => {
-  if (!filePath || !fs.existsSync(filePath)) {
-    return { success: false, error: 'El archivo descargado no existe en disco.' };
+ipcMain.handle('app:install-update', async () => {
+  // Security hardening: ignore any filePath passed from renderer IPC; only launch verified asset in memory
+  if (!lastVerifiedUpdateAsset || !lastVerifiedUpdateAsset.filePath || !fs.existsSync(lastVerifiedUpdateAsset.filePath)) {
+    return { success: false, error: 'No cryptographically verified update installer is ready on disk.' };
   }
 
   try {
+    // Re-verify SHA-256 right before execution (prevents TOCTOU tampering)
+    const currentHash = await computeFileSha256(lastVerifiedUpdateAsset.filePath);
+    if (currentHash !== lastVerifiedUpdateAsset.sha256) {
+      try { fs.unlinkSync(lastVerifiedUpdateAsset.filePath); } catch (_) {}
+      lastVerifiedUpdateAsset = null;
+      return { success: false, error: 'SHA-256 integrity check failed prior to execution. Installer deleted.' };
+    }
+
+    const verifiedPath = lastVerifiedUpdateAsset.filePath;
+    lastVerifiedUpdateAsset = null;
+
     // Launch installer detached so it continues after app exits
-    const child = spawn(filePath, [], {
+    const child = spawn(verifiedPath, [], {
       detached: true,
       stdio: 'ignore'
     });

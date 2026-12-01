@@ -65,6 +65,10 @@ const api = {
 
   // GPU & Control Panel APIs
   getGpuInfo: () => ipcRenderer.invoke('gpu:detect-info'),
+  checkGpuDriverUpdates: (opts) => ipcRenderer.invoke('gpu:check-driver-updates', opts),
+  downloadAndInstallGpuDriver: (opts) => ipcRenderer.invoke('gpu:download-and-install-driver', opts),
+  cancelGpuDriverDownload: () => ipcRenderer.send('gpu:cancel-driver-download'),
+  onGpuDriverDownloadProgress: (cb) => ipcRenderer.on('gpu:driver-download-progress', (_e, data) => cb(data)),
   installGpuPackage: (data) => ipcRenderer.send('gpu:install-package', data),
   launchGpuApp: (appIdOrPath) => ipcRenderer.invoke('gpu:launch-app', appIdOrPath),
   onGpuLog: (cb) => ipcRenderer.on('gpu:install-log', (_e, data) => cb(data)),

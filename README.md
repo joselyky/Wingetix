@@ -1,6 +1,6 @@
 <div align="center">
 
-  > **100% Free Forever & Open Source (GPLv3) — Zero Ads, Zero Telemetry, No Premium Tier.**
+  > **100% Free Forever & Open Source (GPLv3) — Zero In-App Ads or Telemetry, No Premium Tier.**
 
   <br />
 
@@ -190,8 +190,9 @@ Wingetix is engineered under a **zero-malware tolerance, full transparency, and 
 - **SHA-256 Hash Verification:** Every installer downloaded is verified against official cryptographic hashes before execution.
 - **Zero Middlemen:** Binaries are fetched directly from official developer CDNs and Microsoft infrastructure (no repackaged installers).
 - **Explicit User Consent:** Nothing updates or deletes silently in the background. Every action requires your explicit confirmation.
-- **100% Local Execution:** No user accounts, no passwords collected, and no analytics harvesting. Everything runs locally on your PC.
-- **VirusTotal 0/70 Clean & Auditable:** All release binaries pass 70+ antivirus engines on VirusTotal with zero detections and verifiable SHA-256 checksums.
+- **100% Local Execution & Zero In-App Ads or Telemetry:** The Wingetix desktop application contains **zero advertisements, zero tracking SDKs, and zero telemetry**. *(Note: only the informational documentation website `wingetix.com` displays GDPR-consented web ads to cover domain/hosting costs; the desktop app itself never connects to ad networks).*
+- **Safe Recycle Bin Uninstallation:** Residual folders in `%AppData%` / `%LocalAppData%` are sent to the native **Windows Recycle Bin** by default (`SendToRecycleBin`), preventing accidental data loss from heuristic matches.
+- **VirusTotal 0/70 Clean & Auditable:** All release binaries pass 70+ antivirus engines on VirusTotal with zero detections and mandatory SHA-256 checksum verification in the built-in Auto-Updater.
 - **GNU GPLv3 Open Source:** All source code is completely public and auditable by the community.
 
 ---
@@ -229,13 +230,13 @@ winget install wingetix
 ```
 
 ### Option 2: Guided Installer (.exe) — Recommended
-Download **`Wingetix.Setup.1.2.0.exe`** from [**GitHub Releases**](https://github.com/joselyky/Wingetix/releases/latest) or [**wingetix.com**](https://wingetix.com).
+Download **`Wingetix.Setup.1.2.1.exe`** from [**GitHub Releases**](https://github.com/joselyky/Wingetix/releases/latest) or [**wingetix.com**](https://wingetix.com).
 - Guided setup wizard with desktop shortcut creation.
 - Automatically configures `winget` in your terminal if absent.
 - Full clean uninstallation support from the Windows Control Panel.
 
-### Option 3: Portable Standalone (.exe) — Zero-Footprint USB
-Download **`Wingetix.1.2.0.exe`** for standalone execution without installation (stores settings in `.\data\settings.json` with zero `%APPDATA%` footprint—ideal for IT maintenance flash drives).
+### Option 3: Portable Standalone (.exe) — Self-Contained Portable Mode (`.\data\`)
+Download **`Wingetix.1.2.1.exe`** for standalone USB/portable execution without installation (stores all settings, packs, registry backups, and profile data inside `.\data\` with no `%APPDATA%` clutter on the host PC).
 
 ---
 
