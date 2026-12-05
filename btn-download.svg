@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="158" height="36" viewBox="0 0 158 36" role="img" aria-label="Download v1.2.1">
+  <defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#10b981"/><stop offset="100%" stop-color="#059669"/></linearGradient></defs>
+  <rect x="0.75" y="0.75" width="156.5" height="34.5" rx="8" fill="url(#g)" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.1"/>
+  <g transform="translate(18, 10)"><g fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 10v3a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 13v-3"/><polyline points="4.5 6.5 8 10 11.5 6.5"/><line x1="8" y1="10" x2="8" y2="1.5"/></g></g>
+  <text x="42" y="22.6" textLength="98" lengthAdjust="spacing" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" font-weight="600">Download v1.2.1</text>
+</svg>
