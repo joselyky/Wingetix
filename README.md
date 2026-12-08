@@ -189,7 +189,7 @@ Click on any screenshot to inspect the full-resolution uncompressed interface.
 
 | Feature | Wingetix | WinGet CLI | Generic Cleaners (CCleaner, etc.) |
 | :--- | :---: | :---: | :---: |
-| **User Interface** | Modern Windows 11 Glassmorphism | Console / PowerShell only | Dated, ad-heavy UI |
+| **User Interface** | Minimalist Architectural Dark UI | Console / PowerShell only | Dated, ad-heavy UI |
 | **Official Microsoft Sources** | Yes (100% Verified Catalog) | Yes | No (Proprietary / Unknown mirrors) |
 | **Package Catalog** | 12,000+ Packages | 12,000+ Packages | Limited curated catalog |
 | **1-Click Bulk Updates** | Yes (Interactive Queue) | Manual `upgrade --all` | Paid / Premium paywall |
@@ -216,13 +216,13 @@ Wingetix is engineered under a **zero-malware tolerance, full transparency, and 
 
 ---
 
-## Why Exclusively Microsoft WinGet (Instead of Chocolatey or Scoop)?
+## Why WinGet-First (With Opt-In Developer Sources)?
 
-A common question from the community is why Wingetix is purpose-built around **Microsoft WinGet** rather than bundling third-party package managers like Chocolatey or Scoop:
+A common question from the community is why Wingetix is built **WinGet-first** instead of bundling third-party package managers out of the box:
 
-1. **100% Native Windows 10 & 11 Engine:** `winget` is engineered and maintained directly by Microsoft as part of modern Windows. It requires zero third-party frameworks, no custom environment shims, and no relaxing of global PowerShell execution policies.
-2. **Direct Manufacturer CDNs & Cryptographic Trust:** Unlike third-party community repositories that repackage binaries on intermediate mirrors, WinGet fetches untouched installers directly from the software publisher's official servers (Microsoft, Valve, Mozilla, Google, etc.) and verifies every binary against cryptographic **SHA-256 hashes** and Microsoft SmartScreen.
-3. **Zero System Bloat & Single-Engine Purity:** Maintaining a single official package engine eliminates duplicate download caches, conflicting `PATH` variables, and background wrapper daemons—delivering maximum speed with zero footprint.
+1. **100% Native Windows 10 & 11 Default Engine:** `winget` is engineered and maintained directly by Microsoft as part of modern Windows. Out of the box, Wingetix never bundles, installs, or forces Chocolatey, Scoop, or extra background runtimes on your PC.
+2. **Direct Manufacturer CDNs & GitHub Releases:** WinGet fetches untouched installers directly from official publisher servers (Microsoft, Valve, Mozilla, Google, etc.) verified by **SHA-256 hashes** and SmartScreen, complemented by the built-in **GitHub Release Watcher** for open-source apps published directly on GitHub.
+3. **Opt-In Multi-Engine Power (Zero Bloat):** For developers who already have **Python (`pip`)**, **PowerShell Gallery**, **Chocolatey**, or **Scoop** installed on their system, Wingetix lets you opt in per provider under *Developer & Tools → Sources*—keeping startup fast (~2s) and footprint zero for everyone else.
 
 ---
 
