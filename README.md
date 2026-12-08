@@ -4,7 +4,7 @@
 
   <br />
 
-  <img src="logo.png" alt="Wingetix Logo" width="120" height="120" style="border-radius: 50%; box-shadow: 0 8px 32px rgba(110, 231, 183, 0.4);" />
+  <img src="logo.png" alt="Wingetix Logo" width="120" height="120" />
 
   # Wingetix
 
@@ -74,13 +74,13 @@ winget install wingetix
 Microsoft WinGet is powerful, but running PowerShell, remembering command flags, and inspecting silent installer parameters can be intimidating or time-consuming.
 
 **Wingetix** bridges that gap by offering:
-1. **Centralized Software Hub:** Manage all your desktop software inside a fluid *Windows 11 Glassmorphism* dark interface with GPU acceleration.
-2. **Automated Update Discovery:** Scans installed software and cross-references against Microsoft's official verified catalog of 12,000+ packages in seconds.
-3. **Deep Residual Cleaner:** Traces and purges orphaned directories in `%AppData%`, `%LocalAppData%`, `ProgramData`, and leftover Windows Registry keys.
+1. **Minimalist Software Hub:** Manage all your desktop software inside a fast, distraction-free dark architectural interface with a floating live progress queue.
+2. **Multi-Source Update Discovery:** Scans installed software against Microsoft's official WinGet catalog (12,000+ packages), **GitHub Releases** (with Registry auto-detection & ETag caching), and opt-in developer managers (**Python `pip`**, **PowerShell Gallery**, **Chocolatey**, **Scoop**).
+3. **Unified Uninstaller & Deep Residual Cleaner:** Detects Win32, **Microsoft Store (MSIX)**, and Portable apps, and purges orphaned directories in `%AppData%`, `%LocalAppData%`, `ProgramData`, and Windows Registry keys.
 4. **Platform Shield:** Armors game launchers (**Steam, Epic Games, Riot, EA App, Ubisoft Connect**) to prevent accidental file deletion or library corruption.
 5. **Storage & Cache Cleaner:** Reclaims wasted disk space by sweeping WinGet installer caches, crash dumps, and setup residue.
-6. **Package Pinning:** Locks specific applications to their current version to prevent unwanted upgrades.
-7. **Built-in Auto-Updater:** Checks for updates securely via GitHub Releases with 1-click upgrade and live download telemetry.
+6. **Package Pinning:** Locks WinGet, GitHub, and developer packages to their current version to prevent unwanted upgrades.
+7. **Built-in Auto-Updater & Portable Mode:** Checks for updates securely via GitHub Releases and runs zero-footprint from any USB drive (`.\data\`).
 
 ---
 
@@ -92,38 +92,57 @@ Click on any screenshot to inspect the full-resolution uncompressed interface.
   <table>
     <tr>
       <td width="50%" align="center">
-        <b>Updates & WinGet Hub</b><br/>
-        <sub>1-Click batch scans, category filters (Apps, Games, Dev), and pending upgrade queues</sub><br/><br/>
-        <a href="docs/screenshots/01-updates.png"><img src="docs/screenshots/01-updates.png" alt="Updates Dashboard" width="100%" style="border-radius: 8px;" /></a>
+        <b>Updates & Floating Live Queue</b><br/>
+        <sub>1-Click batch scans, Everyday/Dev/GitHub/Pinned tabs, and live MB/s floating queue</sub><br/><br/>
+        <a href="docs/screenshots/01-updates.png"><img src="docs/screenshots/01-updates.png" alt="Updates Dashboard" width="100%" /></a>
       </td>
       <td width="50%" align="center">
         <b>Deep Uninstaller & Platform Shield</b><br/>
-        <sub>Residual registry scrubbing with automatic Steam, Epic, and EA game library protection</sub><br/><br/>
-        <a href="docs/screenshots/02-uninstaller.png"><img src="docs/screenshots/02-uninstaller.png" alt="Uninstaller and Platform Shield" width="100%" style="border-radius: 8px;" /></a>
+        <sub>Win32, MS Store (MSIX) & Portable removal with automatic Steam, Epic, and EA protection</sub><br/><br/>
+        <a href="docs/screenshots/02-uninstaller.png"><img src="docs/screenshots/02-uninstaller.png" alt="Uninstaller and Platform Shield" width="100%" /></a>
       </td>
     </tr>
     <tr>
       <td width="50%" align="center">
         <b>Graphics & Performance Center</b><br/>
-        <sub>NVIDIA, AMD & Intel GPU telemetry, real-time VRAM/thermals, and official driver updates</sub><br/><br/>
-        <a href="docs/screenshots/03-graphics.png"><img src="docs/screenshots/03-graphics.png" alt="GPU & Graphics Center" width="100%" style="border-radius: 8px;" /></a>
+        <sub>NVIDIA, AMD & Intel GPU selector, real-time VRAM/thermals/power, and official driver updates</sub><br/><br/>
+        <a href="docs/screenshots/03-graphics.png"><img src="docs/screenshots/03-graphics.png" alt="GPU & Graphics Center" width="100%" /></a>
       </td>
       <td width="50%" align="center">
         <b>Storage & WinGet Cache Cleaner</b><br/>
         <sub>Reclaim wasted disk gigabytes by purging WinGet installer caches, crash dumps, and temp files</sub><br/><br/>
-        <a href="docs/screenshots/05-storage-cleaner.png"><img src="docs/screenshots/05-storage-cleaner.png" alt="Storage and Cache Cleaner" width="100%" style="border-radius: 8px;" /></a>
+        <a href="docs/screenshots/05-storage-cleaner.png"><img src="docs/screenshots/05-storage-cleaner.png" alt="Storage and Cache Cleaner" width="100%" /></a>
       </td>
     </tr>
     <tr>
       <td width="50%" align="center">
-        <b>Windows System Restore Points</b><br/>
-        <sub>Instant pre-update OS snapshots, restore point manager, and direct recovery launch</sub><br/><br/>
-        <a href="docs/screenshots/04-restore-points.png"><img src="docs/screenshots/04-restore-points.png" alt="System Restore Points" width="100%" style="border-radius: 8px;" /></a>
+        <b>GitHub Release Watcher</b><br/>
+        <sub>Track any <code>owner/repo</code>, auto-detect installed versions, and download Windows installers directly</sub><br/><br/>
+        <a href="docs/screenshots/08-github-releases.png"><img src="docs/screenshots/08-github-releases.png" alt="GitHub Release Watcher" width="100%" /></a>
       </td>
       <td width="50%" align="center">
-        <b>Bilingual UI & Quick Settings</b><br/>
-        <sub>Seamless 1-click toggle between English and Spanish, update checker, and repository shortcuts</sub><br/><br/>
-        <a href="docs/screenshots/06-quick-menu.png"><img src="docs/screenshots/06-quick-menu.png" alt="Language & Quick Menu" width="60%" style="border-radius: 8px;" /></a>
+        <b>Opt-In Developer Sources</b><br/>
+        <sub>Zero-overhead opt-in toggles for Python (<code>pip</code>), PowerShell Gallery, Chocolatey & Scoop</sub><br/><br/>
+        <a href="docs/screenshots/09-dev-sources.png"><img src="docs/screenshots/09-dev-sources.png" alt="Opt-In Developer Sources" width="100%" /></a>
+      </td>
+    </tr>
+    <tr>
+      <td width="50%" align="center">
+        <b>Software Packs & Restore Points</b><br/>
+        <sub>Export/deploy unattended <code>.wingetix</code> bundles and create Windows VSS restore snapshots</sub><br/><br/>
+        <a href="docs/screenshots/07-software-packs.png"><img src="docs/screenshots/07-software-packs.png" alt="Software Packs" width="100%" /></a>
+      </td>
+      <td width="50%" align="center">
+        <b>Windows System Restore Points</b><br/>
+        <sub>Instant pre-update OS snapshots, restore point manager, and direct recovery launch</sub><br/><br/>
+        <a href="docs/screenshots/04-restore-points.png"><img src="docs/screenshots/04-restore-points.png" alt="System Restore Points" width="100%" /></a>
+      </td>
+    </tr>
+    <tr>
+      <td colspan="2" align="center">
+        <b>Bilingual UI & Quick Settings Menu</b><br/>
+        <sub>1-click English/Spanish switch, <code>--include-unknown</code> toggle, and Developer Sources shortcut</sub><br/><br/>
+        <a href="docs/screenshots/06-quick-menu.png"><img src="docs/screenshots/06-quick-menu.png" alt="Language & Quick Menu" width="38%" /></a>
       </td>
     </tr>
   </table>
@@ -133,12 +152,12 @@ Click on any screenshot to inspect the full-resolution uncompressed interface.
 
 ## Key Features
 
-### 1. Batch Upgrades & Real-Time Queue
-- **Rapid System Scan:** Evaluates all installed programs against the official repository in under 5 seconds.
-- **1-Click Bulk Updates:** Upgrade individual apps or queue every outdated application simultaneously.
-- **Cancel Anytime:** Dynamic cancel button safely halts active batch operations or downloads.
-- **Smart Filtering:** Instant search bar and category filters (Apps, Games, Developer tools).
-- **Live Output Stream:** Expandable terminal log displaying raw WinGet console streams in real time.
+### 1. Multi-Source Updates & Floating Live Queue
+- **Rapid System Scan:** Evaluates WinGet, GitHub Releases, and enabled developer sources in seconds.
+- **GitHub Release Watcher:** Track any `owner/repo`, auto-detect installed versions from the Windows Registry, and download Windows installers (`.exe`/`.msi`/`.msix`/`.zip`) directly with ETag caching.
+- **Opt-In Developer Sources:** Disabled by default for ~2s startup; enable **Python (`pip`)**, **PowerShell Gallery**, **Chocolatey**, and **Scoop** on demand with sub-tabs, grouped headers, and direct upgrades.
+- **Floating Progress Queue & Auto-Elevation:** Streams live MB/s progress in a right-side floating panel and automatically retries per-machine MSI `1603` errors elevated with `ALLUSERS=1`.
+- **Optional `--include-unknown` Toggle:** Uncover WinGet packages with unknown local versions directly from the top-left menu.
 
 ### 2. Storage & Cache Cleaner
 - **WinGet Installer Scrubbing:** Automatically detects and purges cached `.exe`, `.msi`, and `.msix` setup packages.
