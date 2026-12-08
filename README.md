@@ -214,6 +214,7 @@ Wingetix is engineered under a **zero-malware tolerance, full transparency, and 
 - **Safe Recycle Bin Uninstallation:** Residual folders in `%AppData%` / `%LocalAppData%` are sent to the native **Windows Recycle Bin** by default (`SendToRecycleBin`), preventing accidental data loss from heuristic matches.
 - **VirusTotal 0/70 Clean & Auditable:** All release binaries pass 70+ antivirus engines on VirusTotal with zero detections and mandatory SHA-256 checksum verification in the built-in Auto-Updater.
 - **GNU GPLv3 Open Source:** All source code is completely public and auditable by the community.
+- **Code Signing Policy:** Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
 ---
 
