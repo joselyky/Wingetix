@@ -39,7 +39,7 @@
               <span class="dropdown-header-title">Wingetix</span>
               <span class="dropdown-header-sub" data-i18n="app_subtitle">Control & Cleaner Panel</span>
             </div>
-            <span class="dropdown-version-pill">v1.2.1</span>
+            <span class="dropdown-version-pill">v1.3.0</span>
           </div>
 
           <div class="titlebar-dropdown-divider"></div>
@@ -106,6 +106,40 @@
 
           <div class="titlebar-dropdown-divider"></div>
 
+          <button id="menu-toggle-unknown" class="titlebar-dropdown-item has-popover" role="menuitemcheckbox" aria-checked="false">
+            <div class="dropdown-item-left">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+              <div class="dropdown-item-text">
+                <span class="dropdown-item-primary" id="menu-unknown-label">Include Unknown Versions</span>
+                <span class="dropdown-item-secondary">--include-unknown</span>
+              </div>
+            </div>
+            <span id="switch-unknown-versions" class="menu-toggle-switch" aria-hidden="true">
+              <span class="menu-toggle-thumb"></span>
+            </span>
+            <div id="tooltip-unknown-versions" class="menu-item-popover" role="tooltip">
+              Includes WinGet apps whose installed version is reported as "Unknown". Useful to uncover extra updates, though some apps may already be up to date.
+            </div>
+          </button>
+
+          <button id="menu-dev-providers" class="titlebar-dropdown-item" role="menuitem">
+            <div class="dropdown-item-left">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="16 18 22 12 16 6"></polyline>
+                <polyline points="8 6 2 12 8 18"></polyline>
+              </svg>
+              <div class="dropdown-item-text">
+                <span class="dropdown-item-primary" id="menu-dev-providers-label">Developer Sources</span>
+                <span class="dropdown-item-secondary" id="menu-dev-providers-sub">pip, PowerShell, Choco, Scoop</span>
+              </div>
+            </div>
+            <span id="menu-dev-providers-count" class="gh-manage-count-pill">0</span>
+          </button>
+
           <button id="menu-check-updates" class="titlebar-dropdown-item" role="menuitem">
             <div class="dropdown-item-left">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -145,7 +179,7 @@
           </button>
         </div>
       </div>
-      <span id="titlebar-app-version" class="app-version-badge" data-i18n-title="titlebar_version_tooltip" title="Installed version: v1.2.1. Click to check for updates on GitHub">v1.2.1</span>
+      <span id="titlebar-app-version" class="app-version-badge" data-i18n-title="titlebar_version_tooltip" title="Installed version: v1.3.0. Click to check for updates on GitHub">v1.3.0</span>
     </div>
     <div class="titlebar-right">
       <div class="titlebar-controls">
@@ -410,9 +444,15 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></svg>
             <span data-i18n="btn_clean_storage">Clean Selected Files</span>
           </button>
-          <div class="quick-select-actions" style="display: flex; gap: 8px; margin-top: 4px;">
-            <button id="btn-cleaner-select-all" class="btn btn-ghost" style="flex: 1; padding: 6px 8px; font-size: 11px;" data-i18n="btn_cleaner_select_all">Select All</button>
-            <button id="btn-cleaner-deselect-all" class="btn btn-ghost" style="flex: 1; padding: 6px 8px; font-size: 11px;" data-i18n="btn_cleaner_deselect_all">Deselect All</button>
+          <div class="quick-select-actions">
+            <button id="btn-cleaner-select-all" class="btn btn-cleaner-quick btn-cleaner-quick-select">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span data-i18n="btn_cleaner_select_all">Select All</span>
+            </button>
+            <button id="btn-cleaner-deselect-all" class="btn btn-cleaner-quick btn-cleaner-quick-deselect">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+              <span data-i18n="btn_cleaner_deselect_all">Deselect All</span>
+            </button>
           </div>
         </div>
       </div>
@@ -518,14 +558,6 @@
                     </div>
                     <svg class="custom-dropdown-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
                   </div>
-                  <div class="custom-dropdown-divider"></div>
-                  <div class="custom-dropdown-item" data-value="id-asc" role="option">
-                    <div class="custom-dropdown-item-left">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-                      <span data-i18n="sort_id_asc">Package ID (A - Z)</span>
-                    </div>
-                    <svg class="custom-dropdown-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                  </div>
                 </div>
                 <select id="sort-packages-select" class="visually-hidden" aria-hidden="true" tabindex="-1">
                   <option value="name-asc" selected>Name (A - Z)</option>
@@ -534,7 +566,6 @@
                   <option value="creator-desc">Creator (Z - A)</option>
                   <option value="size-desc">Size (Largest first)</option>
                   <option value="size-asc">Size (Smallest first)</option>
-                  <option value="id-asc">Package ID (A - Z)</option>
                 </select>
               </div>
             </div>
@@ -546,7 +577,8 @@
           </div>
         </div>
 
-        <!-- Package Section -->
+        <!-- Package Section + Right Selection Queue Drawer -->
+        <div class="workspace-split">
         <div class="package-section">
           <!-- GPU Official Driver Update Alert Strip -->
           <div id="updates-gpu-driver-banner" class="updates-gpu-driver-banner hidden">
@@ -591,15 +623,15 @@
                 <span data-i18n="tab_everyday">Everyday Apps</span>
                 <span id="badge-everyday" class="tab-badge">0</span>
               </button>
-              <button id="tab-games" class="tab-btn" data-i18n-aria="tab_games" aria-label="Games">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="tab-icon"><rect x="2" y="6" width="20" height="12" rx="4"></rect><path d="M6 12h4m-2-2v4m7-1h.01m3-2h.01"></path></svg>
-                <span data-i18n="tab_games">Games</span>
-                <span id="badge-games" class="tab-badge">0</span>
-              </button>
               <button id="tab-developer" class="tab-btn" data-i18n-aria="tab_developer" aria-label="Developer & Tools">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="tab-icon"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
                 <span data-i18n="tab_developer">Developer & Tools</span>
                 <span id="badge-developer" class="tab-badge">0</span>
+              </button>
+              <button id="tab-github" class="tab-btn" aria-label="GitHub Releases">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" class="tab-icon"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+                <span>GitHub Releases</span>
+                <span id="badge-github" class="tab-badge">0</span>
               </button>
               <button id="tab-pinned" class="tab-btn" data-i18n-aria="tab_pinned" aria-label="Pinned Apps">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="tab-icon"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-2l-2-2V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v8l-2 2v2z"></path></svg>
@@ -608,16 +640,35 @@
               </button>
             </div>
 
-            <!-- Developer Tools Warning Banner for Updates -->
-            <div id="updates-dev-warning-banner" class="installed-system-warning dev-warning hidden">
-              <div class="system-warning-icon dev-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+            <!-- Inline GitHub Release Watcher Bar (visible only in GitHub tab) -->
+            <div id="updates-github-bar" class="updates-github-bar hidden">
+              <div class="gh-watcher-form">
+                <input id="input-gh-tab-repo" type="text" class="gh-watcher-input" placeholder="owner/repo or https://github.com/owner/repo" />
+                <button id="btn-gh-tab-add" type="button" class="btn btn-primary gh-watcher-add-btn">+ Track</button>
+                <button id="btn-gh-manage-repos" type="button" class="btn btn-secondary gh-manage-repos-btn">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                  <span id="gh-manage-repos-label">Repos</span>
+                  <span id="gh-manage-repos-count" class="gh-manage-count-pill">0</span>
+                </button>
               </div>
-              <div class="system-warning-content">
-                <div class="system-warning-title" data-i18n="updates_dev_warning_title">💻 Development Environments & SDKs</div>
-                <div class="system-warning-desc" data-i18n="updates_dev_warning_desc">Updating developer tools like Python or Visual Studio can modify PATH environment variables or package binaries. Update with awareness of your local project setups.</div>
-              </div>
+              <div id="gh-tab-error" class="gh-watcher-error hidden"></div>
             </div>
+
+            <!-- Inline Opt-In Developer Sources Bar (visible only in Developer & Tools tab) -->
+            <div id="updates-dev-providers-bar" class="updates-dev-providers-bar hidden">
+              <div class="dev-providers-bar-left">
+                <span class="dev-providers-bar-label" id="dev-providers-bar-label">Active sources:</span>
+                <div id="dev-providers-active-pills" class="dev-providers-active-pills">
+                  <span class="dev-source-chip is-core">WinGet</span>
+                </div>
+              </div>
+              <button id="btn-open-dev-providers" type="button" class="btn btn-secondary gh-manage-repos-btn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <span id="dev-providers-btn-label">Sources</span>
+                <span id="dev-providers-btn-count" class="gh-manage-count-pill">0</span>
+              </button>
+            </div>
+
 
             <!-- Pinned Apps Warning Banner for Updates -->
             <div id="updates-pinned-info-banner" class="installed-system-warning pinned-banner hidden">
@@ -642,10 +693,6 @@
                     <span data-i18n="col_app">Application</span>
                     <span class="sort-indicator"></span>
                   </th>
-                  <th class="col-id th-sortable" data-sort="id" data-i18n-title="sort_id_asc" title="Click to sort by ID">
-                    <span data-i18n="col_id">Package ID</span>
-                    <span class="sort-indicator"></span>
-                  </th>
                   <th class="col-version th-sortable" data-sort="version" title="Version">
                     <span data-i18n="col_version">Current Version</span>
                     <span class="sort-indicator"></span>
@@ -668,6 +715,30 @@
               </tbody>
             </table>
           </div>
+        </div>
+
+        <!-- Right-Side Selection Queue Drawer (Updates) -->
+        <aside id="updates-selection-drawer" class="selection-queue-drawer hidden" aria-label="Selected updates queue">
+          <div class="selection-drawer-header">
+            <div class="selection-drawer-title-wrap">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+              <span id="updates-drawer-title" class="selection-drawer-title">Update Queue</span>
+              <span id="updates-drawer-count" class="selection-drawer-badge">0</span>
+            </div>
+            <button id="btn-clear-updates-queue" type="button" class="selection-drawer-clear">Clear</button>
+          </div>
+          <div id="updates-selection-list" class="selection-drawer-list"></div>
+          <div class="selection-drawer-footer">
+            <div class="selection-drawer-summary">
+              <span id="updates-drawer-size-label">Total size</span>
+              <span id="updates-drawer-total-size" class="selection-drawer-size-val">—</span>
+            </div>
+            <button id="btn-drawer-update-selected" type="button" class="btn btn-accent selection-drawer-cta">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V8M8 12l4-4 4 4"/></svg>
+              <span id="updates-drawer-cta-label">Update Selected</span>
+            </button>
+          </div>
+        </aside>
         </div>
       </div>
 
@@ -760,7 +831,8 @@
           </div>
         </div>
 
-        <!-- Installed Apps List -->
+        <!-- Installed Apps List + Right Selection Queue Drawer -->
+        <div class="workspace-split">
         <div id="installed-apps-section" class="package-section">
           <!-- Empty / Loading State -->
           <div id="state-installed-idle" class="empty-state">
@@ -811,27 +883,7 @@
               </button>
             </div>
 
-            <!-- Developer Tools Warning Banner for Uninstaller -->
-            <div id="installed-dev-warning-banner" class="installed-system-warning dev-warning hidden">
-              <div class="system-warning-icon dev-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
-              </div>
-              <div class="system-warning-content">
-                <div class="system-warning-title" data-i18n="installed_dev_warning_title">💻 Development Environments & Runtimes</div>
-                <div class="system-warning-desc" data-i18n="installed_dev_warning_desc">This section contains programming languages, compilers, and developer SDKs (Python, Visual Studio, Git, Node.js). Modifying or uninstalling them can affect virtual environments, CLI scripts, and project dependencies.</div>
-              </div>
-            </div>
 
-            <!-- System Components Warning Banner for Uninstaller -->
-            <div id="installed-system-warning-banner" class="installed-system-warning hidden">
-              <div class="system-warning-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              </div>
-              <div class="system-warning-content">
-                <div class="system-warning-title" data-i18n="installed_system_warning_title">⚠️ Critical System Components & Drivers</div>
-                <div class="system-warning-desc" data-i18n="installed_system_warning_desc">This section contains shared runtimes (Visual C++, .NET, DirectX) and essential Windows drivers. Uninstalling them may cause applications, games, or the operating system to malfunction. Modify with extreme caution.</div>
-              </div>
-            </div>
 
             <table class="package-table" aria-label="Installed applications list">
               <thead>
@@ -863,6 +915,30 @@
             </table>
           </div>
         </div>
+
+        <!-- Right-Side Selection Queue Drawer (Uninstaller) -->
+        <aside id="uninstaller-selection-drawer" class="selection-queue-drawer selection-queue-drawer-danger hidden" aria-label="Selected uninstall queue">
+          <div class="selection-drawer-header">
+            <div class="selection-drawer-title-wrap">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              <span id="uninstaller-drawer-title" class="selection-drawer-title">Uninstall Queue</span>
+              <span id="uninstaller-drawer-count" class="selection-drawer-badge selection-drawer-badge-danger">0</span>
+            </div>
+            <button id="btn-clear-uninstaller-queue" type="button" class="selection-drawer-clear">Clear</button>
+          </div>
+          <div id="uninstaller-selection-list" class="selection-drawer-list"></div>
+          <div class="selection-drawer-footer">
+            <div class="selection-drawer-summary">
+              <span id="uninstaller-drawer-size-label">Selected apps</span>
+              <span id="uninstaller-drawer-total-size" class="selection-drawer-size-val">0</span>
+            </div>
+            <button id="btn-drawer-uninstall-selected" type="button" class="btn selection-drawer-cta selection-drawer-cta-danger">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              <span id="uninstaller-drawer-cta-label">Uninstall Selected</span>
+            </button>
+          </div>
+        </aside>
+        </div>
       </div>
 
       <!-- GPU & Control Panel View -->
@@ -870,7 +946,6 @@
         <div class="topbar">
           <div class="gpu-topbar-title">
             <span class="gpu-view-title" data-i18n="gpu_view_title">Graphics & Performance Center</span>
-            <span id="gpu-topbar-model" class="gpu-topbar-model" data-i18n="gpu_detecting">Detecting hardware...</span>
           </div>
           <div class="topbar-actions">
             <button id="btn-refresh-gpu" class="btn btn-ghost btn-sm" aria-label="Refresh GPU status" data-i18n-aria="btn_refresh_gpu_aria">
@@ -912,32 +987,21 @@
                   <div class="gpu-hero-names">
                     <div class="gpu-hero-tag-row">
                       <span id="gpu-detail-vendor-tag" class="gpu-vendor-tag" data-i18n="gpu_detail_vendor_tag">Graphics Adapter</span>
-                      <span id="gpu-detail-status-pill" class="gpu-status-badge badge-uptodate">
-                        <span class="status-pulse-dot"></span>
-                        <span data-i18n="gpu_status_driver">Driver Status</span>
-                      </span>
                     </div>
                     <h2 id="gpu-detail-name" class="gpu-main-name" data-i18n="gpu_detecting_adapter">Detecting display adapter...</h2>
                     <span id="gpu-detail-arch" class="gpu-arch-label" data-i18n="gpu_querying_arch">Querying architecture and drivers...</span>
                   </div>
                 </div>
                 <div class="gpu-hero-actions">
-                  <button id="btn-launch-cpl-hero" class="btn btn-accent btn-sm btn-glow">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                    <span id="btn-launch-cpl-text" data-i18n="btn_launch_cpl">Open Control Panel</span>
-                  </button>
-                  <button id="btn-check-updates-hero" class="btn btn-ghost btn-sm">
+                  <button id="btn-check-updates-hero" class="btn btn-accent btn-sm">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
                     <span data-i18n="btn_check_gpu_updates">Check for Updates</span>
                   </button>
                 </div>
               </div>
 
-              <!-- Driver Status Banner -->
+              <!-- Driver Status Info (clean flat section separated by a hairline, no nested card or shield icon) -->
               <div class="gpu-driver-status-card">
-                <div class="gpu-driver-status-icon">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-                </div>
                 <div class="gpu-driver-status-info">
                   <div class="gpu-driver-version-row">
                     <span class="gpu-driver-title" data-i18n="gpu_driver_ver_title">Driver Version:</span>
@@ -950,11 +1014,15 @@
             </div>
 
             <!-- Real-time Hardware Metrics & Specs Grid -->
-            <div class="gpu-metrics-header-wrap">
+            <div class="gpu-metrics-header-wrap" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
               <div class="gpu-metrics-title">
                 <h3 data-i18n="gpu_metrics_title">Hardware & Performance Metrics</h3>
                 <span class="gpu-metrics-sub" data-i18n="gpu_metrics_sub">Video subsystem monitoring</span>
               </div>
+              <button id="btn-quick-open-cpl" type="button" class="btn btn-secondary btn-sm">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <span id="btn-quick-open-cpl-label">Control Panel</span>
+              </button>
             </div>
 
             <div class="gpu-metrics-grid">
@@ -1039,48 +1107,6 @@
                 <div class="metric-tile-footer">
                   <span class="metric-footer-text" data-i18n="metric_util_footer">Hardware acceleration</span>
                   <span class="metric-status-pill pill-cool">—</span>
-                </div>
-              </div>
-
-              <!-- Metric 5: Display & Resolution -->
-              <div class="gpu-metric-tile glass">
-                <div class="metric-tile-header">
-                  <span class="metric-tile-label" data-i18n="metric_display_label">Display & Refresh Rate</span>
-                  <div class="metric-tile-icon display-icon">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-                  </div>
-                </div>
-                <div class="metric-tile-main">
-                  <span id="metric-display-res" class="metric-tile-value">—</span>
-                  <span id="metric-display-hz" class="metric-tile-unit">—</span>
-                </div>
-                <div class="metric-progress-wrap">
-                  <div class="metric-progress-bar bar-display" style="width: 100%;"></div>
-                </div>
-                <div class="metric-tile-footer">
-                  <span class="metric-footer-text" data-i18n="metric_display_footer">Primary video output</span>
-                  <span class="metric-status-pill pill-good" data-i18n="metric_active">Active</span>
-                </div>
-              </div>
-              </div>
-
-              <!-- Metric 6: Control Software Status -->
-              <div class="gpu-metric-tile glass">
-                <div class="metric-tile-header">
-                  <span class="metric-tile-label" data-i18n="metric_cpl_label">Active Control Panel</span>
-                  <div class="metric-tile-icon cpl-icon">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                  </div>
-                </div>
-                <div class="metric-tile-main">
-                  <span id="metric-cpl-name" class="metric-tile-value" style="font-size: 15px;">NVIDIA Control Panel</span>
-                </div>
-                <div class="metric-progress-wrap">
-                  <div class="metric-progress-bar bar-cpl" style="width: 100%;"></div>
-                </div>
-                <div class="metric-tile-footer">
-                  <span id="metric-cpl-sub" class="metric-footer-text">v8.1.969.0 (Official)</span>
-                  <button id="btn-quick-open-cpl" class="metric-action-btn" data-i18n="btn_open">Open</button>
                 </div>
               </div>
             </div>
@@ -1188,6 +1214,7 @@
             </div>
           </div>
         </div>
+      </div>
 
       <!-- System Restore View -->
       <div id="main-restore-view" class="main-view-wrapper hidden">
@@ -1221,9 +1248,6 @@
           <!-- Status Banner Card -->
           <div class="restore-hero-card glass">
             <div class="restore-hero-left">
-              <div class="restore-shield-icon">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-              </div>
               <div class="restore-hero-info">
                 <div class="restore-hero-title-row">
                   <h3 class="restore-hero-title" data-i18n="restore_hero_title">Windows System Protection</h3>
@@ -1307,16 +1331,6 @@
               <span class="cleaner-topbar-sub" data-i18n="cleaner_view_sub">Scan and reclaim disk space from WinGet installer caches, temporary setup files, and crash dumps</span>
             </div>
           </div>
-          <div class="topbar-actions">
-            <button id="btn-cleaner-scan-topbar" class="btn btn-primary btn-sm" data-i18n-aria="btn_scan_cleaner" aria-label="Analyze Space">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-              <span data-i18n="btn_scan_cleaner">Analyze Space</span>
-            </button>
-            <button id="btn-cleaner-clean-topbar" class="btn btn-accent btn-sm" data-i18n-aria="btn_clean_storage" aria-label="Clean Selected Files" disabled>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></svg>
-              <span data-i18n="btn_clean_storage">Clean Selected Files</span>
-            </button>
-          </div>
         </div>
 
         <div class="cleaner-content-scroll">
@@ -1332,9 +1346,13 @@
               <p id="cleaner-hero-subtitle" class="cleaner-hero-subtitle" data-i18n="cleaner_hero_desc">Wingetix detects temporary installer packages (.msi, .exe, .msix), setup extractions, and diagnostic crash dumps that are safe to remove without affecting installed software.</p>
             </div>
             <div class="cleaner-hero-action">
-              <button id="btn-cleaner-hero-scan" class="btn btn-primary btn-large">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              <button id="btn-cleaner-hero-scan" class="btn btn-primary btn-sm">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                 <span data-i18n="btn_scan_cleaner">Analyze Space</span>
+              </button>
+              <button id="btn-cleaner-clean-topbar" class="btn btn-accent btn-sm" data-i18n-aria="btn_clean_storage" aria-label="Clean Selected Files" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></svg>
+                <span data-i18n="btn_clean_storage">Clean Selected Files</span>
               </button>
             </div>
           </div>
@@ -1403,18 +1421,12 @@
           </div>
         </div>
 
-        <!-- Package Section -->
+        <!-- Package Section + Right Selection Queue Drawer -->
+        <div class="workspace-split">
         <div class="package-section">
           <!-- Hero Card for Pack Metadata -->
           <div class="bundle-hero-card glass">
             <div class="bundle-hero-left">
-              <div class="bundle-icon-box">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-                  <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
-                  <line x1="12" y1="22.08" x2="12" y2="12"/>
-                </svg>
-              </div>
               <div class="bundle-hero-info">
                 <div class="bundle-name-wrap">
                   <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #38bdf8;" data-i18n="bundles_pack_name_label">Pack Name:</span>
@@ -1734,14 +1746,14 @@
             <div class="app-update-versions">
               <div class="ver-pill current">
                 <span class="ver-label" data-i18n="app_update_cur_ver">Current Version</span>
-                <span id="app-update-cur-ver" class="ver-tag">v1.2.1</span>
+                <span id="app-update-cur-ver" class="ver-tag">v1.3.0</span>
               </div>
               <div class="ver-arrow">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
               </div>
               <div class="ver-pill latest">
                 <span class="ver-label" data-i18n="app_update_new_ver">New Version</span>
-                <span id="app-update-new-ver" class="ver-tag">v1.2.1</span>
+                <span id="app-update-new-ver" class="ver-tag">v1.3.0</span>
               </div>
             </div>
             <div id="app-update-date" class="app-update-date" data-i18n="app_update_github_available">Available on GitHub</div>
@@ -1982,7 +1994,7 @@
           <div>
             <div class="about-title-row">
               <h3 id="about-modal-title" class="modal-title">Wingetix</h3>
-              <span class="about-ver-badge">v1.2.1</span>
+              <span class="about-ver-badge">v1.3.0</span>
             </div>
             <p class="about-subtitle" data-i18n="about_modal_subtitle">The Ultimate Visual Control Panel for Windows Software & Modern WinGet GUI</p>
           </div>
@@ -2043,6 +2055,9 @@
               <span data-i18n="about_faq_p3_desc">Focusing 100% on a single official engine prevents duplicate download caches, conflicting PATH variables, and background wrapper overhead.</span>
             </li>
           </ul>
+          <p class="about-legal-disclaimer" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--color-border); font-size: 11px; color: #6b7280; line-height: 1.45;">
+            Wingetix is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. Windows and WinGet are trademarks of Microsoft Corporation.
+          </p>
         </div>
       </div>
 
@@ -2128,6 +2143,62 @@
       <div class="modal-footer about-modal-footer">
         <span class="shield-footer-note" data-i18n="shield_footer_note">Saved automatically in settings.json</span>
         <button id="btn-close-shield-footer" type="button" class="btn btn-primary btn-sm" data-i18n="btn_about_close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GitHub Release Watcher Modal (v1.3.0) -->
+  <div id="modal-github-watcher" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gh-watcher-modal-title">
+    <div class="gh-watcher-modal-card">
+      <div class="gh-watcher-modal-header">
+        <div class="gh-watcher-modal-title-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+          <div>
+            <h3 id="gh-watcher-modal-title">GitHub Release Watcher</h3>
+            <p id="gh-watcher-modal-sub">Track apps installed directly from GitHub Releases</p>
+          </div>
+        </div>
+        <button id="btn-close-gh-watcher" type="button" class="gh-watcher-close" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="gh-watcher-modal-body">
+        <div class="gh-watcher-form">
+          <input id="input-gh-repo" type="text" class="gh-watcher-input" placeholder="owner/repo or https://github.com/owner/repo" />
+          <input id="input-gh-version" type="text" class="gh-watcher-input gh-watcher-input-ver" placeholder="Current ver (optional)" />
+          <button id="btn-gh-add-repo" type="button" class="btn btn-primary gh-watcher-add-btn">Track</button>
+        </div>
+        <div id="gh-watcher-error" class="gh-watcher-error hidden"></div>
+        <div id="gh-watched-list" class="gh-watched-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Opt-In Developer Package Sources Modal (v1.3.0 Fase C) -->
+  <div id="modal-dev-providers" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dev-providers-modal-title">
+    <div class="gh-watcher-modal-card">
+      <div class="gh-watcher-modal-header">
+        <div class="gh-watcher-modal-title-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="16 18 22 12 16 6"></polyline>
+            <polyline points="8 6 2 12 8 18"></polyline>
+          </svg>
+          <div>
+            <h3 id="dev-providers-modal-title">Developer Sources (Opt-In)</h3>
+            <p id="dev-providers-modal-sub">Disabled by default to keep scans fast. Enable extra developer managers installed on your PC.</p>
+          </div>
+        </div>
+        <button id="btn-close-dev-providers" type="button" class="gh-watcher-close" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="gh-watcher-modal-body">
+        <div id="dev-providers-list" class="dev-providers-list"></div>
+        <div class="dev-providers-footer-note" id="dev-providers-footer-note">
+          Saved in settings.json (Portable-compatible). Updates appear under Developer &amp; Tools.
+        </div>
       </div>
     </div>
   </div>

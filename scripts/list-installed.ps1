@@ -1,4 +1,4 @@
-﻿[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Drawing
 $wscript = New-Object -ComObject WScript.Shell
 
@@ -127,18 +127,39 @@ function Get-IconBase64([string]$filePath) {
 function Find-BestExe([string]$dirPath, [string]$appName) {
     if (! (Safe-DirExists $dirPath)) { return "" }
     $cleanApp = Clean-Name $appName
-    $firstWord = ($cleanApp -split '\s+')[0]
-    $exes = Get-ChildItem -LiteralPath $dirPath -Filter "*.exe" -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notmatch '(?i)(uninstall|unins\d*|setup|update|crash|helper|elevate)' }
-    if (!$exes) {
-        $exes = Get-ChildItem -LiteralPath $dirPath -Filter "*.exe" -File -ErrorAction SilentlyContinue
+    $words = @($cleanApp -split '\s+' | Where-Object { $_.Length -ge 3 })
+    $skipExeRe = '(?i)(uninstall|unins\d*|setup|update|crash|helper|elevate|assistant|lconvert|linguist|lrelease|lupdate|vc_redist|redist)'
+
+    # Search root + common subfolders (bin, app) for real app executables
+    $searchDirs = @($dirPath)
+    foreach ($sub in @('bin', 'app')) {
+        $subPath = Join-Path $dirPath $sub
+        if (Safe-DirExists $subPath) { $searchDirs += $subPath }
     }
-    if (!$exes) { return "" }
-    if ($firstWord.Length -ge 3) {
-        $m = $exes | Where-Object { $_.BaseName.ToLower() -eq $firstWord -or $_.BaseName.ToLower().Contains($firstWord) } | Select-Object -First 1
-        if ($m) { return $m.FullName }
+
+    $exes = @()
+    foreach ($d in $searchDirs) {
+        $found = Get-ChildItem -LiteralPath $d -Filter "*.exe" -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notmatch $skipExeRe }
+        if ($found) { $exes += $found }
     }
-    return $exes[0].FullName
+
+    # Prefer exe whose BaseName matches any word of the app name (e.g. "PacketTracer.exe" for "Cisco Packet Tracer")
+    if ($exes.Count -gt 0 -and $words.Count -gt 0) {
+        foreach ($w in $words) {
+            $m = $exes | Where-Object { $_.BaseName.ToLower() -eq $w -or $_.BaseName.ToLower().Contains($w) } | Select-Object -First 1
+            if ($m) { return $m.FullName }
+        }
+    }
+
+    # Check common icon files (e.g. art\app.ico for Cisco Packet Tracer) before picking a random exe
+    foreach ($icoCand in @('app.ico', 'art\app.ico', 'icon.ico', 'resources\app.ico')) {
+        $icoFull = Join-Path $dirPath $icoCand
+        if (Safe-FileExists $icoFull) { return $icoFull }
+    }
+
+    if ($exes.Count -gt 0) { return $exes[0].FullName }
+    return ""
 }
 
 function Find-ShortcutIcon([string]$appName) {
@@ -306,7 +327,7 @@ foreach ($app in $apps) {
             $parent = Split-Path -Parent $uPath
             $exe = Find-BestExe $parent $name
             if ($exe) { $iconPath = $exe }
-            else { $iconPath = $uPath }
+            elseif ($uPath -notmatch '(?i)(uninstall|unins\d*\.exe|msiexec\.exe)') { $iconPath = $uPath }
         }
     }
 
@@ -328,6 +349,8 @@ foreach ($app in $apps) {
 
     if ($sizeMb -eq 0) { $sizeMb = 1.0 }
 
+    $sourceType = if ($installLoc -match '(?i)\\Microsoft\\WinGet\\Packages\\') { "portable" } else { "win32" }
+
     $result += [PSCustomObject]@{
         name = $name
         version = $ver
@@ -337,6 +360,94 @@ foreach ($app in $apps) {
         iconBase64 = $iconBase64
         uninstallString = $app.UninstallString
         id = $app.PSChildName
+        sourceType = $sourceType
     }
 }
+
+# ── Append User-Installed Microsoft Store / MSIX Apps (Fast Appx Scan) ──────
+try {
+    $skipAppxRegex = '(?i)^(Microsoft\.(Windows|UI|VCLibs|NET|Services\.Store|DesktopAppInstaller|StorePurchaseApp|SecHealthUI|AAD|AccountsControl|BioEnrollment|CredDialogHost|ECApp|LockApp|Win32WebViewHost|XboxIdentityProvider|XboxGameOverlay|XboxGamingOverlay|XboxSpeechToTextOverlay|WindowsStore|LanguageExperiencePack|WebMediaExtensions|AV1VideoExtension|HEIFImageExtension|HEVCVideoExtension|VP9VideoExtensions|WebpImageExtension|RawImageExtension|MPEG2VideoExtension|AVCEncoderVideoExtension|ApplicationCompatibilityEnhancements|MicrosoftEdge|Edge\.|Ink\.|BingWeather|GetHelp|Getstarted|People|ScreenSketch|WindowsCamera|WindowsCalculator|WindowsAlarms|WindowsMaps|WindowsSoundRecorder|WindowsFeedbackHub|WindowsTerminal|WinAppRuntime|WindowsAppRuntime)|MicrosoftWindows\.|Windows\.|NVIDIACorp\.|RealtekSemiconductorCorp\.|IntelCorp\.|AppUp\.)'
+    $appxList = Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object {
+        -not $_.IsFramework -and
+        -not $_.NonRemovable -and
+        $_.SignatureKind -ne 'System' -and
+        $_.InstallLocation -and
+        $_.Name -notmatch $skipAppxRegex
+    }
+
+    foreach ($pkg in $appxList) {
+        try {
+            $loc = $pkg.InstallLocation
+            $manifestPath = Join-Path $loc "AppxManifest.xml"
+            if (!(Safe-FileExists $manifestPath)) { continue }
+
+            [xml]$xml = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+            if (!$xml) { continue }
+
+            $props = $xml.Package.Properties
+            $displayName = if ($props.DisplayName) { "$($props.DisplayName)".Trim() } else { "" }
+            if ([string]::IsNullOrWhiteSpace($displayName) -or $displayName.StartsWith("ms-resource:", [System.StringComparison]::OrdinalIgnoreCase)) {
+                # Clean fallback from Package Name (e.g. "SpotifyAB.SpotifyMusic" -> "SpotifyMusic")
+                $parts = $pkg.Name -split '\.'
+                $displayName = if ($parts.Count -ge 2) { $parts[$parts.Count - 1] } else { $pkg.Name }
+                $displayName = ($displayName -creplace '([a-z])([A-Z])', '$1 $2').Trim()
+            }
+            if ([string]::IsNullOrWhiteSpace($displayName) -or $displayName.Length -lt 2) { continue }
+
+            $dedupeKey = (Clean-Name $displayName)
+            if ($dedupeKey -and $seen.Contains($dedupeKey)) { continue }
+            if ($seen.Contains($displayName.ToLower())) { continue }
+            [void]$seen.Add($displayName.ToLower())
+            if ($dedupeKey) { [void]$seen.Add($dedupeKey) }
+
+            $pubDisplay = if ($props.PublisherDisplayName) { "$($props.PublisherDisplayName)".Trim() } else { "Microsoft Store" }
+            if ($pubDisplay.StartsWith("ms-resource:", [System.StringComparison]::OrdinalIgnoreCase)) {
+                $pubDisplay = "Microsoft Store"
+            }
+
+            # Resolve MSIX PNG Logo (prefer unplated dark-mode-friendly PNGs over white-plate StoreLogo)
+            $appxIconB64 = ""
+            $unplated = Get-ChildItem -LiteralPath $loc -Recurse -Filter "*unplated*targetsize-*.png" -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -notmatch 'contrast' } |
+                Sort-Object Length -Descending |
+                Select-Object -First 1
+            if ($unplated -and (Safe-FileExists $unplated.FullName)) {
+                $appxIconB64 = Get-IconBase64 $unplated.FullName
+            }
+            if ([string]::IsNullOrWhiteSpace($appxIconB64)) {
+                $logoRel = if ($props.Logo) { "$($props.Logo)".Trim() } else { "" }
+                if ($logoRel) {
+                    $logoFull = Join-Path $loc $logoRel
+                    if (!(Safe-FileExists $logoFull)) {
+                        $logoDir = Split-Path -Parent $logoFull
+                        $logoBase = [System.IO.Path]::GetFileNameWithoutExtension($logoFull)
+                        if (Safe-DirExists $logoDir) {
+                            $cand = Get-ChildItem -LiteralPath $logoDir -Filter "${logoBase}*.png" -File -ErrorAction SilentlyContinue |
+                                Where-Object { $_.Name -notmatch 'contrast|altform' } |
+                                Sort-Object Length -Descending |
+                                Select-Object -First 1
+                            if ($cand) { $logoFull = $cand.FullName }
+                        }
+                    }
+                    if (Safe-FileExists $logoFull) {
+                        $appxIconB64 = Get-IconBase64 $logoFull
+                    }
+                }
+            }
+
+            $result += [PSCustomObject]@{
+                name = $displayName
+                version = "$($pkg.Version)"
+                publisher = $pubDisplay
+                sizeMb = 1.0
+                installLocation = $loc
+                iconBase64 = $appxIconB64
+                uninstallString = "appx://$($pkg.PackageFullName)"
+                id = $pkg.PackageFamilyName
+                sourceType = "msstore"
+            }
+        } catch {}
+    }
+} catch {}
+
 $result | ConvertTo-Json -Compress

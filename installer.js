@@ -1,5 +1,5 @@
 /**
- * Wingetix v1.2.1 — Visual Glassmorphism Installer Client
+ * Wingetix v1.3.0 — Visual Glassmorphism Installer Client
  */
 
 (function () {

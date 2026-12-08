@@ -111,6 +111,15 @@ const api = {
   onBundleInstallProgress: (cb) => ipcRenderer.on('bundles:install-progress', (_e, data) => cb(data)),
   onBundleInstallDone: (cb) => ipcRenderer.on('bundles:install-done', (_e, data) => cb(data)),
 
+  // GitHub Release Watcher APIs (v1.3.0)
+  githubListWatched: () => ipcRenderer.invoke('github:list-watched'),
+  githubAddWatched: (payload) => ipcRenderer.invoke('github:add-watched', payload),
+  githubRemoveWatched: (repo) => ipcRenderer.invoke('github:remove-watched', repo),
+  githubCheckUpdates: () => ipcRenderer.invoke('github:check-updates'),
+
+  // Opt-In Developer Package Providers (Fase C)
+  getDevProvidersStatus: () => ipcRenderer.invoke('providers:status'),
+
   // Visual Glassmorphism Installer APIs
   installerGetInfo: () => ipcRenderer.invoke('installer:get-info'),
   installerSelectPath: () => ipcRenderer.invoke('installer:select-path'),

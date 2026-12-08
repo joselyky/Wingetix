@@ -1,5 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Notification } = require('electron');
-const { spawn } = require('child_process');
+const { app, BrowserWindow, ipcMain, dialog, shell, Notification, screen } = require('electron');
+const { spawn, execFileSync } = require('child_process');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -138,14 +138,20 @@ if (isPortableMode) {
 }
 
 const DEFAULT_APP_SETTINGS = {
-  version: '1.2.1',
+  version: '1.3.0',
   portableMode: isPortableMode,
   language: 'en',
   userSelectedLanguage: false,
   defaultSortPackages: 'name-asc',
   defaultSortInstalled: 'name-asc',
   createRestorePointBeforeUninstall: false,
-  platformShieldWhitelist: []
+  platformShieldWhitelist: [],
+  devProviders: {
+    powershell: false,
+    pip: false,
+    choco: false,
+    scoop: false
+  }
 };
 
 function loadAppSettings() {
@@ -153,7 +159,12 @@ function loadAppSettings() {
     if (fs.existsSync(settingsFilePath)) {
       const raw = fs.readFileSync(settingsFilePath, 'utf8');
       const parsed = JSON.parse(raw);
-      return { ...DEFAULT_APP_SETTINGS, ...parsed, portableMode: isPortableMode };
+      return {
+        ...DEFAULT_APP_SETTINGS,
+        ...parsed,
+        devProviders: { ...DEFAULT_APP_SETTINGS.devProviders, ...(parsed.devProviders || {}) },
+        portableMode: isPortableMode
+      };
     } else if (isPortableMode) {
       const initial = { ...DEFAULT_APP_SETTINGS, lastUpdated: new Date().toISOString() };
       fs.mkdirSync(path.dirname(settingsFilePath), { recursive: true });
@@ -163,7 +174,7 @@ function loadAppSettings() {
   } catch (err) {
     console.warn('[loadAppSettings] Failed to read settings.json:', err.message);
   }
-  return { ...DEFAULT_APP_SETTINGS };
+  return { ...DEFAULT_APP_SETTINGS, devProviders: { ...DEFAULT_APP_SETTINGS.devProviders } };
 }
 
 function saveAppSettings(partial = {}) {
@@ -172,6 +183,11 @@ function saveAppSettings(partial = {}) {
     const updated = {
       ...current,
       ...partial,
+      devProviders: {
+        ...DEFAULT_APP_SETTINGS.devProviders,
+        ...(current.devProviders || {}),
+        ...(partial.devProviders || {})
+      },
       portableMode: isPortableMode,
       lastUpdated: new Date().toISOString()
     };
@@ -461,8 +477,13 @@ function createWindow() {
   const winIconPath = fs.existsSync(path.join(__dirname, 'icon.ico'))
     ? path.join(__dirname, 'icon.ico')
     : path.join(__dirname, 'icon.png');
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
+  const defaultWidth = Math.min(1480, Math.floor(workArea.width * 0.92));
+  const defaultHeight = Math.min(900, Math.floor(workArea.height * 0.92));
+
   mainWindow = new BrowserWindow({
-    width: 1280, height: 800, minWidth: 960, minHeight: 640,
+    width: defaultWidth, height: defaultHeight, minWidth: 1080, minHeight: 680,
+    center: true,
     frame: false, transparent: true, backgroundColor: '#00000000',
     icon: winIconPath,
     webPreferences: {
@@ -1018,7 +1039,7 @@ ipcMain.on('installer:run-install', async (event, config) => {
         $regPath = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Wingetix'
         if (!(Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }
         Set-ItemProperty -Path $regPath -Name 'DisplayName' -Value 'Wingetix' -Force
-        Set-ItemProperty -Path $regPath -Name 'DisplayVersion' -Value '1.2.1' -Force
+        Set-ItemProperty -Path $regPath -Name 'DisplayVersion' -Value '1.3.0' -Force
         Set-ItemProperty -Path $regPath -Name 'Publisher' -Value 'Wingetix' -Force
         Set-ItemProperty -Path $regPath -Name 'InstallLocation' -Value '${finalTargetDir.replace(/'/g, "''")}' -Force
         Set-ItemProperty -Path $regPath -Name 'DisplayIcon' -Value '${iconForShortcut.replace(/'/g, "''")},0' -Force
@@ -1335,12 +1356,556 @@ async function attachIconsToPackages(packages) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// GITHUB RELEASE WATCHER (v1.3.0 — Portable-Compatible watched_github.json)
+// ═══════════════════════════════════════════════════════════════════════════════
+function getWatchedGithubPath() {
+  return path.join(activeDataDir, 'watched_github.json');
+}
+
+function loadWatchedGithub() {
+  try {
+    const fp = getWatchedGithubPath();
+    if (!fs.existsSync(fp)) return [];
+    const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveWatchedGithub(list) {
+  try {
+    if (!fs.existsSync(activeDataDir)) {
+      fs.mkdirSync(activeDataDir, { recursive: true });
+    }
+    fs.writeFileSync(getWatchedGithubPath(), JSON.stringify(list, null, 2), 'utf8');
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function parseGithubRepoInput(raw) {
+  let s = String(raw || '').trim();
+  s = s.replace(/^https?:\/\/(www\.)?github\.com\//i, '');
+  s = s.replace(/\.git$/i, '');
+  const parts = s.split('/').filter(Boolean);
+  if (parts.length < 2) return null;
+  const repo = `${parts[0]}/${parts[1]}`;
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) return null;
+  return repo;
+}
+
+function normalizeReleaseVersion(v) {
+  return String(v || '').trim().replace(/^v/i, '');
+}
+
+function detectInstalledVersionForGithubRepo(repo, releaseName = '') {
+  try {
+    const repoPart = String(repo || '').split('/')[1] || '';
+    const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const targets = Array.from(new Set([norm(repoPart), norm(releaseName)].filter(t => t.length >= 3)));
+    if (targets.length === 0) return null;
+
+    const ps = `
+$paths = @(
+  'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
+  'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
+  'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
+)
+$items = Get-ItemProperty -Path $paths -ErrorAction SilentlyContinue |
+  Where-Object { $_.DisplayName -and $_.DisplayVersion } |
+  Select-Object DisplayName, DisplayVersion
+$items | ConvertTo-Json -Compress
+`;
+    const out = execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', ps],
+      { encoding: 'utf8', windowsHide: true, timeout: 6000, maxBuffer: 10 * 1024 * 1024 }
+    ).trim();
+    if (!out) return null;
+    const parsed = JSON.parse(out);
+    const list = Array.isArray(parsed) ? parsed : [parsed];
+
+    // Prefer exact normalized match first, then substring match
+    for (const item of list) {
+      const dn = norm(item.DisplayName);
+      if (targets.some(t => dn === t)) {
+        return normalizeReleaseVersion(item.DisplayVersion);
+      }
+    }
+    for (const item of list) {
+      const dn = norm(item.DisplayName);
+      if (targets.some(t => dn.includes(t) || (dn.length >= 4 && t.includes(dn)))) {
+        return normalizeReleaseVersion(item.DisplayVersion);
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+
+function pickBestWindowsAsset(assets = []) {
+  if (!Array.isArray(assets) || assets.length === 0) return null;
+  const winAssets = assets.filter(a => /\.(exe|msi|msix|zip|7z)$/i.test(a.name || ''));
+  const pool = winAssets.length > 0 ? winAssets : assets;
+  const score = (name) => {
+    const n = String(name || '').toLowerCase();
+    let sc = 0;
+    if (/\.exe$/i.test(n)) sc += 40;
+    else if (/\.msi$/i.test(n)) sc += 36;
+    else if (/\.msix$/i.test(n)) sc += 32;
+    else if (/\.zip$/i.test(n)) sc += 20;
+    if (/(win64|x64|amd64|x86_64|windows)/i.test(n)) sc += 20;
+    if (/(setup|installer|portable)/i.test(n)) sc += 12;
+    if (/(arm64|linux|macos|darwin|osx|deb|rpm|appimage|dmg|pkg|sha256|sig|asc)/i.test(n)) sc -= 80;
+    return sc;
+  };
+  return [...pool].sort((a, b) => score(b.name) - score(a.name))[0] || null;
+}
+
+function fetchGithubLatestRelease(repo, etag = '') {
+  return new Promise((resolve) => {
+    const headers = {
+      'User-Agent': 'Wingetix/1.3.0 (https://wingetix.com)',
+      'Accept': 'application/vnd.github+json'
+    };
+    if (etag) headers['If-None-Match'] = etag;
+
+    const req = https.get(`https://api.github.com/repos/${repo}/releases/latest`, { headers, timeout: 10000 }, (res) => {
+      if (res.statusCode === 304) {
+        res.resume();
+        return resolve({ notModified: true, statusCode: 304 });
+      }
+      const chunks = [];
+      res.on('data', d => chunks.push(d));
+      res.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf8');
+        if (res.statusCode !== 200) {
+          return resolve({ error: `GitHub API HTTP ${res.statusCode}`, statusCode: res.statusCode });
+        }
+        try {
+          const json = JSON.parse(body);
+          const tag = json.tag_name || json.name || '';
+          const best = pickBestWindowsAsset(json.assets || []);
+          resolve({
+            notModified: false,
+            etag: res.headers.etag || '',
+            tag,
+            version: normalizeReleaseVersion(tag),
+            releaseName: json.name || repo.split('/')[1],
+            releaseUrl: json.html_url || `https://github.com/${repo}/releases`,
+            assetName: best ? best.name : '',
+            assetUrl: best ? best.browser_download_url : '',
+            assetSizeMb: best && best.size ? Math.round((best.size / (1024 * 1024)) * 10) / 10 : 0
+          });
+        } catch (err) {
+          resolve({ error: err.message });
+        }
+      });
+    });
+    req.on('error', err => resolve({ error: err.message }));
+    req.on('timeout', () => { req.destroy(); resolve({ error: 'GitHub API timeout' }); });
+  });
+}
+
+async function checkAllWatchedGithub() {
+  const list = loadWatchedGithub();
+  if (list.length === 0) return [];
+  let changed = false;
+
+  await Promise.all(list.map(async (item) => {
+    if (!item.installedVersion || item.installedVersion === '0.0.0' || item.autoDetected) {
+      const det = detectInstalledVersionForGithubRepo(item.repo, item.name || '');
+      if (det && det !== item.installedVersion) {
+        item.installedVersion = det;
+        item.autoDetected = true;
+        changed = true;
+      }
+    }
+    const res = await fetchGithubLatestRelease(item.repo, item.etag || '');
+    if (res && !res.error && !res.notModified) {
+      item.latestVersion = res.version || item.latestVersion;
+      item.etag = res.etag || item.etag || '';
+      item.releaseUrl = res.releaseUrl || item.releaseUrl;
+      if (res.assetUrl) {
+        item.assetName = res.assetName;
+        item.assetUrl = res.assetUrl;
+        item.assetSizeMb = res.assetSizeMb;
+      }
+      item.lastChecked = new Date().toISOString();
+      changed = true;
+    }
+  }));
+
+  if (changed) saveWatchedGithub(list);
+  return list;
+}
+
+function downloadGithubAssetWithProgress(url, destPath, onProgress, maxRedirects = 5) {
+  return new Promise((resolve, reject) => {
+    if (maxRedirects < 0) return reject(new Error('Too many redirects'));
+    const client = url.startsWith('https://') ? https : http;
+    const req = client.get(url, { headers: { 'User-Agent': 'Wingetix/1.3.0' }, timeout: 30000 }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+        res.resume();
+        return downloadGithubAssetWithProgress(res.headers.location, destPath, onProgress, maxRedirects - 1)
+          .then(resolve).catch(reject);
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      const totalBytes = parseInt(res.headers['content-length'] || '0', 10);
+      let downloaded = 0;
+      let lastTick = Date.now();
+      let lastBytes = 0;
+      const out = fs.createWriteStream(destPath);
+      res.on('data', chunk => {
+        if (isUpgradeCancelled) {
+          req.destroy();
+          out.destroy();
+          try { fs.unlinkSync(destPath); } catch (_) {}
+          return reject(new Error('CANCELLED'));
+        }
+        downloaded += chunk.length;
+        const now = Date.now();
+        if (now - lastTick >= 250) {
+          const dt = Math.max(0.1, (now - lastTick) / 1000);
+          const speedMBs = ((downloaded - lastBytes) / (1024 * 1024) / dt).toFixed(1);
+          const dlMB = (downloaded / (1024 * 1024)).toFixed(1);
+          const totMB = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(1) : '—';
+          const pct = totalBytes > 0 ? Math.min(99, Math.round((downloaded / totalBytes) * 100)) : 50;
+          if (onProgress) onProgress({ dlMB, totMB, pct, speedMBs });
+          lastTick = now;
+          lastBytes = downloaded;
+        }
+      });
+      res.pipe(out);
+      out.on('finish', () => {
+        out.close(() => resolve(destPath));
+      });
+      out.on('error', err => reject(err));
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('Download timeout')); });
+  });
+}
+
+ipcMain.handle('github:list-watched', async () => {
+  return { success: true, repos: loadWatchedGithub() };
+});
+
+ipcMain.handle('github:add-watched', async (_e, payload = {}) => {
+  const repo = parseGithubRepoInput(payload.repo || payload.url || '');
+  if (!repo) {
+    return { success: false, error: 'Invalid GitHub repository (use owner/repo or https://github.com/owner/repo).' };
+  }
+  const list = loadWatchedGithub();
+  if (list.some(r => r.repo.toLowerCase() === repo.toLowerCase())) {
+    return { success: false, error: `${repo} is already being tracked.` };
+  }
+  const res = await fetchGithubLatestRelease(repo);
+  if (res.error) {
+    return { success: false, error: res.error };
+  }
+  const manualVer = normalizeReleaseVersion(payload.installedVersion || '');
+  const detectedVer = manualVer ? null : detectInstalledVersionForGithubRepo(repo, res.releaseName || '');
+  const installedVer = manualVer || detectedVer || '0.0.0';
+  const entry = {
+    repo,
+    name: payload.name ? String(payload.name).trim() : repo.split('/')[1],
+    installedVersion: installedVer,
+    autoDetected: !!detectedVer,
+    latestVersion: res.version || '0.0.0',
+    assetName: res.assetName || '',
+    assetUrl: res.assetUrl || '',
+    assetSizeMb: res.assetSizeMb || 0,
+    releaseUrl: res.releaseUrl || `https://github.com/${repo}/releases`,
+    etag: res.etag || '',
+    lastChecked: new Date().toISOString()
+  };
+  list.push(entry);
+  saveWatchedGithub(list);
+  return { success: true, entry, repos: list };
+});
+
+ipcMain.handle('github:remove-watched', async (_e, repo) => {
+  const target = String(repo || '').toLowerCase();
+  const list = loadWatchedGithub().filter(r => r.repo.toLowerCase() !== target);
+  saveWatchedGithub(list);
+  // Also remove any local pin for this GitHub repo so no orphaned pin remains
+  const pinIdLower = `github:${target}`;
+  const pins = loadPinnedStore();
+  const filteredPins = pins.filter(p => String(p.id || '').toLowerCase() !== pinIdLower);
+  if (filteredPins.length !== pins.length) {
+    savePinnedStore(filteredPins);
+  }
+  return { success: true, repos: list };
+});
+
+ipcMain.handle('github:check-updates', async () => {
+  const repos = await checkAllWatchedGithub();
+  return { success: true, repos };
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// FASE C: OPT-IN DEVELOPER PACKAGE PROVIDERS (PowerShell, pip, Chocolatey, Scoop)
+// ═══════════════════════════════════════════════════════════════════════════════
+function findCliOnPath(cmdName) {
+  try {
+    const out = execFileSync('where.exe', [cmdName], {
+      encoding: 'utf8',
+      timeout: 3000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore']
+    });
+    const first = out.split(/\r?\n/).map(s => s.trim()).find(Boolean);
+    return first || '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function runDevProviderCli(command, args, opts = {}) {
+  return new Promise((resolve) => {
+    const timeoutMs = opts.timeoutMs || 25000;
+    const env = { ...process.env };
+    if (opts.stripVenv) {
+      delete env.VIRTUAL_ENV;
+      delete env.CONDA_PREFIX;
+      delete env.PIPENV_ACTIVE;
+    }
+    let settled = false;
+    let stdout = '';
+    let stderr = '';
+    let proc;
+    try {
+      proc = spawn(command, args, {
+        windowsHide: true,
+        shell: !!opts.shell,
+        env
+      });
+    } catch (err) {
+      return resolve({ code: -1, stdout: '', stderr: err.message });
+    }
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        try { proc.kill('SIGTERM'); } catch (_) {}
+        resolve({ code: -1, stdout, stderr: stderr || 'Timeout' });
+      }
+    }, timeoutMs);
+
+    if (proc.stdout) proc.stdout.on('data', d => { stdout += d.toString('utf8'); });
+    if (proc.stderr) proc.stderr.on('data', d => { stderr += d.toString('utf8'); });
+    proc.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr });
+    });
+    proc.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code: -1, stdout, stderr: err.message });
+    });
+  });
+}
+
+async function scanPipOutdated() {
+  const pipExe = findCliOnPath('pip') || findCliOnPath('pip3');
+  if (!pipExe) return [];
+  const res = await runDevProviderCli(pipExe, ['list', '--outdated', '--format=json', '--disable-pip-version-check'], {
+    timeoutMs: 25000,
+    stripVenv: true
+  });
+  if (res.code !== 0 || !res.stdout) return [];
+  try {
+    const jsonStart = res.stdout.indexOf('[');
+    const jsonEnd = res.stdout.lastIndexOf(']');
+    if (jsonStart === -1 || jsonEnd === -1) return [];
+    const arr = JSON.parse(res.stdout.slice(jsonStart, jsonEnd + 1));
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter(p => p && p.name && p.version && p.latest_version && p.version !== p.latest_version)
+      .map(p => ({
+        id: `Pip:${p.name}`,
+        name: p.name,
+        version: String(p.version),
+        available: String(p.latest_version),
+        source: 'pip',
+        publisher: 'PyPI (pip)',
+        sizeMb: 0,
+        iconBase64: ''
+      }));
+  } catch (_) {
+    return [];
+  }
+}
+
+async function scanPowerShellOutdated() {
+  const psExe = findCliOnPath('pwsh') || findCliOnPath('powershell');
+  if (!psExe) return [];
+  const psScript = `
+    $ErrorActionPreference = 'SilentlyContinue'
+    $out = @()
+    $mods = Get-InstalledModule | Select-Object -First 40
+    foreach ($m in $mods) {
+      $found = Find-Module -Name $m.Name -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($found -and $found.Version -and ([string]$found.Version -ne [string]$m.Version)) {
+        try {
+          if ([version]$found.Version -gt [version]$m.Version) {
+            $out += [PSCustomObject]@{
+              Name = [string]$m.Name
+              Version = [string]$m.Version
+              Available = [string]$found.Version
+              Author = [string]$m.Author
+            }
+          }
+        } catch {
+          $out += [PSCustomObject]@{
+            Name = [string]$m.Name
+            Version = [string]$m.Version
+            Available = [string]$found.Version
+            Author = [string]$m.Author
+          }
+        }
+      }
+    }
+    if ($out.Count -eq 0) { '[]' } else { $out | ConvertTo-Json -Compress }
+  `;
+  const res = await runDevProviderCli(psExe, ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+    timeoutMs: 30000
+  });
+  if (!res.stdout) return [];
+  try {
+    const trimmed = res.stdout.trim();
+    if (!trimmed || trimmed === '[]') return [];
+    const parsed = JSON.parse(trimmed);
+    const arr = Array.isArray(parsed) ? parsed : [parsed];
+    return arr
+      .filter(m => m && m.Name && m.Available)
+      .map(m => ({
+        id: `PSGallery:${m.Name}`,
+        name: m.Name,
+        version: String(m.Version || '—'),
+        available: String(m.Available),
+        source: 'psgallery',
+        publisher: m.Author || 'PowerShell Gallery',
+        sizeMb: 0,
+        iconBase64: ''
+      }));
+  } catch (_) {
+    return [];
+  }
+}
+
+async function scanChocoOutdated() {
+  const chocoExe = findCliOnPath('choco');
+  if (!chocoExe) return [];
+  const res = await runDevProviderCli(chocoExe, ['outdated', '-r', '--no-color'], { timeoutMs: 25000 });
+  if (!res.stdout) return [];
+  const items = [];
+  for (const line of res.stdout.split(/\r?\n/)) {
+    const parts = line.trim().split('|');
+    if (parts.length < 3) continue;
+    const [pkgName, curVer, availVer, pinned] = parts;
+    if (!pkgName || !availVer || String(pinned).toLowerCase() === 'true') continue;
+    if (curVer === availVer) continue;
+    items.push({
+      id: `Choco:${pkgName}`,
+      name: pkgName,
+      version: curVer || '—',
+      available: availVer,
+      source: 'choco',
+      publisher: 'Chocolatey',
+      sizeMb: 0,
+      iconBase64: ''
+    });
+  }
+  return items;
+}
+
+async function scanScoopOutdated() {
+  const scoopCmd = findCliOnPath('scoop');
+  if (!scoopCmd) return [];
+  const res = await runDevProviderCli('powershell', ['-NoProfile', '-NonInteractive', '-Command', 'scoop status'], {
+    timeoutMs: 25000
+  });
+  if (!res.stdout) return [];
+  const clean = res.stdout.replace(/\x1B\[[0-9;]*[a-zA-Z]/g, '');
+  const lines = clean.split(/\r?\n/);
+  const sepIdx = lines.findIndex(l => /^-{3,}\s+-{3,}/.test(l.trim()));
+  if (sepIdx === -1) return [];
+  const items = [];
+  for (let i = sepIdx + 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    const cols = line.split(/\s{2,}/).map(s => s.trim());
+    if (cols.length < 3) continue;
+    const [appName, curVer, availVer] = cols;
+    if (!appName || !availVer || curVer === availVer) continue;
+    items.push({
+      id: `Scoop:${appName}`,
+      name: appName,
+      version: curVer || '—',
+      available: availVer,
+      source: 'scoop',
+      publisher: 'Scoop',
+      sizeMb: 0,
+      iconBase64: ''
+    });
+  }
+  return items;
+}
+
+async function scanEnabledDevProviders(devProvidersCfg = {}) {
+  const tasks = [];
+  if (devProvidersCfg.pip)        tasks.push(scanPipOutdated());
+  if (devProvidersCfg.powershell) tasks.push(scanPowerShellOutdated());
+  if (devProvidersCfg.choco)      tasks.push(scanChocoOutdated());
+  if (devProvidersCfg.scoop)      tasks.push(scanScoopOutdated());
+  if (tasks.length === 0) return [];
+  const results = await Promise.allSettled(tasks);
+  const merged = [];
+  for (const r of results) {
+    if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+      merged.push(...r.value);
+    }
+  }
+  return merged;
+}
+
+ipcMain.handle('providers:status', async () => {
+  const psPath = findCliOnPath('pwsh') || findCliOnPath('powershell');
+  const pipPath = findCliOnPath('pip') || findCliOnPath('pip3');
+  const chocoPath = findCliOnPath('choco');
+  const scoopPath = findCliOnPath('scoop');
+  const cfg = loadAppSettings().devProviders || DEFAULT_APP_SETTINGS.devProviders;
+  return {
+    success: true,
+    providers: {
+      powershell: { available: !!psPath, path: psPath, enabled: !!cfg.powershell },
+      pip:        { available: !!pipPath, path: pipPath, enabled: !!cfg.pip },
+      choco:      { available: !!chocoPath, path: chocoPath, enabled: !!cfg.choco },
+      scoop:      { available: !!scoopPath, path: scoopPath, enabled: !!cfg.scoop }
+    }
+  };
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // IPCMAIN: LIST UPGRADES
 // ═══════════════════════════════════════════════════════════════════════════════
 ipcMain.handle('winget:list-upgrades', async () => {
   return new Promise((resolve) => {
     const env = buildEnv();
-    const proc = spawnWinget(['upgrade', '--accept-source-agreements', '--disable-interactivity'], { env });
+    const appSettings = loadAppSettings();
+    const upgradeArgs = ['upgrade', '--accept-source-agreements', '--disable-interactivity'];
+    if (appSettings && appSettings.includeUnknownUpdates) {
+      upgradeArgs.push('--include-unknown');
+    }
+    const proc = spawnWinget(upgradeArgs, { env });
 
     const chunks = [], errChunks = [];
     proc.stdout.on('data', d => chunks.push(d));
@@ -1368,6 +1933,39 @@ ipcMain.handle('winget:list-upgrades', async () => {
       try {
         let packages = parseWingetOutput(raw);
         packages = await attachIconsToPackages(packages);
+        // Merge pending updates from GitHub Release Watcher
+        try {
+          const watched = await checkAllWatchedGithub();
+          for (const gh of watched) {
+            const cur = normalizeReleaseVersion(gh.installedVersion);
+            const lat = normalizeReleaseVersion(gh.latestVersion);
+            if (lat && lat !== cur) {
+              packages.push({
+                id: `GitHub:${gh.repo}`,
+                name: gh.name || gh.repo.split('/')[1],
+                version: cur || '0.0.0',
+                available: lat,
+                source: 'github',
+                publisher: gh.repo.split('/')[0],
+                sizeMb: gh.assetSizeMb || 0,
+                iconBase64: '',
+                githubRepo: gh.repo,
+                assetName: gh.assetName || '',
+                assetUrl: gh.assetUrl || '',
+                releaseUrl: gh.releaseUrl || `https://github.com/${gh.repo}/releases`
+              });
+            }
+          }
+        } catch (_) {}
+
+        // Merge pending updates from Opt-In Developer Providers (Fase C)
+        try {
+          const devPkgs = await scanEnabledDevProviders(appSettings.devProviders || {});
+          if (devPkgs.length > 0) {
+            packages.push(...devPkgs);
+          }
+        } catch (_) {}
+
         resolve({ success: true, packages, raw, stderr, code });
       } catch (err) {
         resolve({ success: false, error: err.message, raw, stderr, code });
@@ -2051,6 +2649,36 @@ ipcMain.handle('winget:pin-add', async (_e, pkg) => {
   const pkgId = typeof pkg === 'string' ? pkg : pkg?.id;
   if (!pkgId) return { success: false, error: 'ID de paquete no proporcionado' };
 
+  const buildPinEntry = () => ({
+    id: pkgId,
+    name: (typeof pkg === 'object' && pkg?.name) ? pkg.name : pkgId,
+    version: (typeof pkg === 'object' && pkg?.version) ? pkg.version : '—',
+    available: (typeof pkg === 'object' && pkg?.available) ? pkg.available : '',
+    publisher: (typeof pkg === 'object' && pkg?.publisher) ? pkg.publisher : '',
+    iconBase64: (typeof pkg === 'object' && pkg?.iconBase64) ? pkg.iconBase64 : '',
+    sizeMb: (typeof pkg === 'object' && pkg?.sizeMb) ? pkg.sizeMb : 0,
+    source: (typeof pkg === 'object' && pkg?.source) ? pkg.source : (String(pkgId).startsWith('GitHub:') ? 'github' : 'winget'),
+    pinType: 'Blocking',
+    pinnedAt: new Date().toISOString()
+  });
+
+  // GitHub Releases & Opt-In Dev Provider packages are pinned locally by Wingetix (not via WinGet CLI)
+  const localPinPrefixRe = /^(GitHub|Pip|Pipx|PSGallery|Choco|Scoop):/i;
+  const localPinSources = new Set(['github', 'pip', 'pipx', 'psgallery', 'choco', 'scoop']);
+  const isLocalOnlyPin = localPinPrefixRe.test(String(pkgId)) || (typeof pkg === 'object' && localPinSources.has(String(pkg?.source || '').toLowerCase()));
+  if (isLocalOnlyPin) {
+    const localPins = loadPinnedStore();
+    const existingIdx = localPins.findIndex(p => p.id === pkgId);
+    const newPin = buildPinEntry();
+    if (existingIdx >= 0) {
+      localPins[existingIdx] = { ...localPins[existingIdx], ...newPin };
+    } else {
+      localPins.push(newPin);
+    }
+    savePinnedStore(localPins);
+    return { success: true, id: pkgId, localOnly: true };
+  }
+
   return new Promise((resolve) => {
     const env = buildEnv();
     const proc = spawnWinget(['pin', 'add', '--id', `"${pkgId}"`, '--blocking', '--accept-source-agreements', '--disable-interactivity'], {
@@ -2063,26 +2691,18 @@ ipcMain.handle('winget:pin-add', async (_e, pkg) => {
     proc.stderr.on('data', d => { stderr += d.toString('utf8'); });
 
     proc.on('close', (code) => {
-      const localPins = loadPinnedStore();
-      const existingIdx = localPins.findIndex(p => p.id === pkgId);
-      const newPin = {
-        id: pkgId,
-        name: (typeof pkg === 'object' && pkg?.name) ? pkg.name : pkgId,
-        version: (typeof pkg === 'object' && pkg?.version) ? pkg.version : '—',
-        available: (typeof pkg === 'object' && pkg?.available) ? pkg.available : '',
-        publisher: (typeof pkg === 'object' && pkg?.publisher) ? pkg.publisher : '',
-        iconBase64: (typeof pkg === 'object' && pkg?.iconBase64) ? pkg.iconBase64 : '',
-        source: (typeof pkg === 'object' && pkg?.source) ? pkg.source : 'winget',
-        pinType: 'Blocking',
-        pinnedAt: new Date().toISOString()
-      };
+      if (code === 0) {
+        const localPins = loadPinnedStore();
+        const existingIdx = localPins.findIndex(p => p.id === pkgId);
+        const newPin = buildPinEntry();
 
-      if (existingIdx >= 0) {
-        localPins[existingIdx] = { ...localPins[existingIdx], ...newPin };
-      } else {
-        localPins.push(newPin);
+        if (existingIdx >= 0) {
+          localPins[existingIdx] = { ...localPins[existingIdx], ...newPin };
+        } else {
+          localPins.push(newPin);
+        }
+        savePinnedStore(localPins);
       }
-      savePinnedStore(localPins);
 
       resolve({ success: code === 0, id: pkgId, code, stdout, stderr });
     });
@@ -2095,6 +2715,13 @@ ipcMain.handle('winget:pin-add', async (_e, pkg) => {
 
 ipcMain.handle('winget:pin-remove', async (_e, pkgId) => {
   if (!pkgId) return { success: false, error: 'ID de paquete no proporcionado' };
+
+  // GitHub Releases & Opt-In Dev Provider packages are unpinned locally without invoking WinGet CLI
+  if (/^(GitHub|Pip|Pipx|PSGallery|Choco|Scoop):/i.test(String(pkgId))) {
+    const localPins = loadPinnedStore().filter(p => p.id !== pkgId);
+    savePinnedStore(localPins);
+    return { success: true, id: pkgId, localOnly: true };
+  }
 
   return new Promise((resolve) => {
     const env = buildEnv();
@@ -2360,6 +2987,169 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
     const pkgName = pkg.name || pkgId;
     const pkgSource = pkg.source || 'winget';
 
+    // GitHub Release Watcher direct download & launch
+    if (pkgSource === 'github' || String(pkgId || '').startsWith('GitHub:')) {
+      const ghRepo = pkg.githubRepo || String(pkgId).replace(/^GitHub:/i, '');
+      const watchedList = loadWatchedGithub();
+      const ghItem = watchedList.find(r => r.repo.toLowerCase() === ghRepo.toLowerCase());
+      const assetUrl = pkg.assetUrl || (ghItem && ghItem.assetUrl) || '';
+      const assetName = pkg.assetName || (ghItem && ghItem.assetName) || `${pkgName}.exe`;
+      const releaseUrl = pkg.releaseUrl || (ghItem && ghItem.releaseUrl) || `https://github.com/${ghRepo}/releases`;
+
+      if (!assetUrl) {
+        shell.openExternal(releaseUrl).catch(() => {});
+        event.sender.send('winget:queue-update', {
+          pkgId, status: 'completed', percent: 100, downloadedMB: '0.0', totalMB: '—',
+          speedMBs: '0.0', message: 'GitHub Release opened', index: currentIdx, total: packages.length
+        });
+        event.sender.send('winget:log', { type: 'success', text: `✔ ${pkgName} — Opened GitHub Release page\n` });
+        setTimeout(upgradeNext, 250);
+        return;
+      }
+
+      const safeFile = path.basename(assetName).replace(/[^A-Za-z0-9._-]/g, '_');
+      const destPath = path.join(app.getPath('downloads'), safeFile);
+
+      event.sender.send('winget:queue-update', {
+        pkgId, status: 'starting', downloadedMB: '0.0', totalMB: pkg.sizeMb ? String(pkg.sizeMb) : '—',
+        percent: 0, speedMBs: '0.0', message: 'Downloading from GitHub...', index: currentIdx, total: packages.length
+      });
+
+      downloadGithubAssetWithProgress(assetUrl, destPath, ({ dlMB, totMB, pct, speedMBs }) => {
+        event.sender.send('winget:queue-update', {
+          pkgId, status: 'downloading', downloadedMB: dlMB, totalMB: totMB,
+          percent: pct, speedMBs, message: `${dlMB} / ${totMB} MB`, index: currentIdx, total: packages.length
+        });
+      }).then(async (savedFile) => {
+        event.sender.send('winget:queue-update', {
+          pkgId, status: 'installing', downloadedMB: pkg.sizeMb ? String(pkg.sizeMb) : '0.0',
+          totalMB: pkg.sizeMb ? String(pkg.sizeMb) : '—', percent: 100, speedMBs: '0.0',
+          message: 'Opening downloaded release...', index: currentIdx, total: packages.length
+        });
+        if (/\.(exe|msi|msix)$/i.test(savedFile)) {
+          await shell.openPath(savedFile);
+        } else {
+          shell.showItemInFolder(savedFile);
+        }
+        // Mark installed version updated in watched_github.json
+        const fresh = loadWatchedGithub();
+        const hit = fresh.find(r => r.repo.toLowerCase() === ghRepo.toLowerCase());
+        if (hit && hit.latestVersion) {
+          hit.installedVersion = hit.latestVersion;
+          saveWatchedGithub(fresh);
+        }
+        event.sender.send('winget:queue-update', {
+          pkgId, status: 'completed', downloadedMB: pkg.sizeMb ? String(pkg.sizeMb) : '0.0',
+          totalMB: pkg.sizeMb ? String(pkg.sizeMb) : '—', percent: 100, speedMBs: '0.0',
+          message: 'Downloaded & launched', index: currentIdx, total: packages.length
+        });
+        event.sender.send('winget:log', { type: 'success', text: `✔ ${pkgName} (GitHub) downloaded to ${savedFile}\n` });
+        upgradeNext();
+      }).catch(err => {
+        const isCancel = err && err.message === 'CANCELLED';
+        event.sender.send('winget:queue-update', {
+          pkgId, status: isCancel ? 'cancelled' : 'error', downloadedMB: '0.0', totalMB: '—',
+          percent: 0, speedMBs: '0.0', message: isCancel ? 'Cancelled' : `GitHub download error: ${err.message}`,
+          index: currentIdx, total: packages.length
+        });
+        if (!isCancel) upgradeNext();
+      });
+      return;
+    }
+
+    // Opt-In Developer Providers upgrade routing (pip / PSGallery / Chocolatey / Scoop)
+    const devProviderMatch = String(pkgId || '').match(/^(Pip|Pipx|PSGallery|Choco|Scoop):(.+)$/i);
+    if (devProviderMatch) {
+      const providerKey = devProviderMatch[1].toLowerCase();
+      const targetName = devProviderMatch[2];
+      let cmd = '';
+      let args = [];
+      let stripVenv = false;
+
+      if (providerKey === 'pip') {
+        cmd = findCliOnPath('pip') || findCliOnPath('pip3') || 'pip';
+        args = ['install', '--upgrade', '--disable-pip-version-check', targetName];
+        stripVenv = true;
+      } else if (providerKey === 'pipx') {
+        cmd = findCliOnPath('pipx') || 'pipx';
+        args = ['upgrade', targetName];
+      } else if (providerKey === 'psgallery') {
+        cmd = findCliOnPath('pwsh') || findCliOnPath('powershell') || 'powershell';
+        const safeMod = targetName.replace(/'/g, "''");
+        args = ['-NoProfile', '-NonInteractive', '-Command', `Update-Module -Name '${safeMod}' -Force -AcceptLicense`];
+      } else if (providerKey === 'choco') {
+        cmd = findCliOnPath('choco') || 'choco';
+        args = ['upgrade', targetName, '-y', '--no-progress'];
+      } else if (providerKey === 'scoop') {
+        cmd = findCliOnPath('powershell') || 'powershell';
+        const safeApp = targetName.replace(/[^A-Za-z0-9._-]/g, '');
+        args = ['-NoProfile', '-NonInteractive', '-Command', `scoop update ${safeApp}`];
+      }
+
+      event.sender.send('winget:log', {
+        type: 'info',
+        text: `Upgrading ${pkgName} via ${providerKey.toUpperCase()}...\n`
+      });
+      event.sender.send('winget:queue-update', {
+        pkgId, status: 'installing', downloadedMB: '0.0', totalMB: '—',
+        percent: 50, speedMBs: '0.0', message: `Updating via ${providerKey}...`,
+        index: currentIdx, total: packages.length
+      });
+
+      const procEnv = { ...env };
+      if (stripVenv) {
+        delete procEnv.VIRTUAL_ENV;
+        delete procEnv.CONDA_PREFIX;
+        delete procEnv.PIPENV_ACTIVE;
+      }
+
+      const devProc = spawn(cmd, args, { windowsHide: true, env: procEnv });
+      activeUpgradeProc = devProc;
+      let errOut = '';
+      if (devProc.stdout) {
+        devProc.stdout.on('data', d => {
+          event.sender.send('winget:log', { type: 'stdout', text: d.toString('utf8') });
+        });
+      }
+      if (devProc.stderr) {
+        devProc.stderr.on('data', d => {
+          const t = d.toString('utf8');
+          errOut += t;
+          event.sender.send('winget:log', { type: 'stderr', text: t });
+        });
+      }
+      devProc.on('close', (code) => {
+        activeUpgradeProc = null;
+        if (isUpgradeCancelled) return;
+        if (code === 0) {
+          event.sender.send('winget:queue-update', {
+            pkgId, status: 'completed', downloadedMB: '0.0', totalMB: '—',
+            percent: 100, speedMBs: '0.0', message: 'Updated',
+            index: currentIdx, total: packages.length
+          });
+          event.sender.send('winget:log', { type: 'success', text: `✔ ${pkgName} updated via ${providerKey}\n` });
+        } else {
+          event.sender.send('winget:queue-update', {
+            pkgId, status: 'error', downloadedMB: '0.0', totalMB: '—',
+            percent: 0, speedMBs: '0.0', message: `Error (${code}): ${(errOut || '').trim().slice(0, 80) || 'Upgrade failed'}`,
+            index: currentIdx, total: packages.length
+          });
+        }
+        upgradeNext();
+      });
+      devProc.on('error', (err) => {
+        activeUpgradeProc = null;
+        if (isUpgradeCancelled) return;
+        event.sender.send('winget:queue-update', {
+          pkgId, status: 'error', downloadedMB: '0.0', totalMB: '—',
+          percent: 0, speedMBs: '0.0', message: `Error: ${err.message}`,
+          index: currentIdx, total: packages.length
+        });
+        upgradeNext();
+      });
+      return;
+    }
+
     event.sender.send('winget:log', {
       type: 'info',
       text: `${tMain('log_upgrading_pkg', { id: pkgId, source: pkgSource })}${'─'.repeat(50)}\n`,
@@ -2578,6 +3368,8 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
       const unsignedCode = (typeof code === 'number') ? (code >>> 0) : 0;
       const hexCode = '0x' + unsignedCode.toString(16).toLowerCase();
 
+      const logInfo = inspectWingetInstallerLog(procOutput);
+
       const fileInUse = unsignedCode === 2316632107 ||
                         hexCode === '0x8a15002b' ||
                         unsignedCode === 32 ||
@@ -2586,6 +3378,11 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
                         outputLower.includes('being used by another process') ||
                         outputLower.includes('en uso por otro proceso') ||
                         outputLower.includes('abierta');
+
+      const installerFailed = unsignedCode === 2316632137 ||
+                              hexCode === '0x8a150049' ||
+                              outputLower.includes('1603') ||
+                              outputLower.includes('1625');
 
       const needsAdmin = unsignedCode === 2147958056 ||
                          hexCode === '0x80073d28' ||
@@ -2596,7 +3393,10 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
                          outputLower.includes('0x80070005') ||
                          outputLower.includes('privilegios de administrador') ||
                          outputLower.includes('administrator') ||
-                         outputLower.includes('run as administrator');
+                         outputLower.includes('run as administrator') ||
+                         logInfo.needsAllUsers ||
+                         logInfo.needsAdminFromLog ||
+                         (!fileInUse && installerFailed);
 
       // Treat successful reboot codes and up-to-date codes as OK
       const isRebootOrUpToDate = unsignedCode === 3010 ||
@@ -2675,7 +3475,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
             text: elOk ? tMain('log_pkg_updated_admin', { id: pkgId }) : tMain('log_pkg_failed_admin', { msg: friendlyMsg })
           });
           upgradeNext();
-        });
+        }, { msiAllUsers: logInfo.needsAllUsers });
         return;
       }
 
@@ -2770,11 +3570,40 @@ function getFriendlyErrorMessage(code, output = '') {
 }
 
 // Executes an upgrade with administrator elevation via PowerShell UAC
-function runElevatedUpgrade(pkgId, pkgSource, callback) {
+function inspectWingetInstallerLog(procOutput = '') {
+  const result = { needsAllUsers: false, needsAdminFromLog: false };
+  try {
+    const match = String(procOutput || '').match(/([A-Za-z]:\\[^\r\n"]+DiagOutputDir\\[^\r\n"]+\.log)/i);
+    if (!match || !match[1]) return result;
+    const logPath = match[1].trim();
+    if (!fs.existsSync(logPath)) return result;
+    const stat = fs.statSync(logPath);
+    const readSize = Math.min(stat.size, 32768);
+    const buf = Buffer.alloc(readSize);
+    const fd = fs.openSync(logPath, 'r');
+    try {
+      fs.readSync(fd, buf, 0, readSize, Math.max(0, stat.size - readSize));
+    } finally {
+      fs.closeSync(fd);
+    }
+    const isUtf16 = buf.includes(0);
+    const tail = buf.toString(isUtf16 ? 'utf16le' : 'utf8');
+    if (/ALLUSERS=1|already installed for everyone|ya est[áa] instalado para todos/i.test(tail)) {
+      result.needsAllUsers = true;
+    }
+    if (/access is denied|acceso denegado|privileg|administrator|elevation|error 1625|error 1925/i.test(tail)) {
+      result.needsAdminFromLog = true;
+    }
+  } catch (_) {}
+  return result;
+}
+
+function runElevatedUpgrade(pkgId, pkgSource, callback, opts = {}) {
   const sourceArg = pkgSource ? `'--source', '${pkgSource}',` : '';
+  const customArg = opts && opts.msiAllUsers ? `'--custom', 'ALLUSERS=1',` : '';
   const psScript = `
 try {
-  $p = Start-Process winget -ArgumentList @('upgrade', '--id', '${pkgId}', '--exact', ${sourceArg} '--silent', '--force', '--accept-package-agreements', '--accept-source-agreements') -Verb RunAs -PassThru -Wait -WindowStyle Hidden
+  $p = Start-Process winget -ArgumentList @('upgrade', '--id', '${pkgId}', '--exact', ${sourceArg} ${customArg} '--silent', '--force', '--accept-package-agreements', '--accept-source-agreements') -Verb RunAs -PassThru -Wait -WindowStyle Hidden
   if ($p) {
     exit $p.ExitCode
   } else {
@@ -3376,6 +4205,51 @@ ipcMain.on('apps:uninstall-clean', (event, appInfo) => {
   if (!uninstallString) {
     event.sender.send('apps:uninstall-log', { type: 'error', text: '✖ No se encontró comando de desinstalación para esta aplicación.\n' });
     event.sender.send('apps:uninstall-done', { success: false });
+    return;
+  }
+
+  // ─── Fast Path: Microsoft Store / MSIX App Removal (Remove-AppxPackage) ─────────────
+  if (String(uninstallString).startsWith('appx://')) {
+    const pkgFullName = String(uninstallString).slice('appx://'.length).trim();
+    if (!/^[A-Za-z0-9._+-]+$/.test(pkgFullName)) {
+      event.sender.send('apps:uninstall-log', { type: 'error', text: '✖ Invalid MSIX package identifier.\n' });
+      event.sender.send('apps:uninstall-done', { success: false });
+      return;
+    }
+    const isEs = getMainLang() === 'es';
+    event.sender.send('apps:uninstall-log', {
+      type: 'info',
+      text: isEs
+        ? `▶ Desinstalando app de Microsoft Store (${name})...\n`
+        : `▶ Uninstalling Microsoft Store app (${name})...\n`
+    });
+    const psCmd = `Remove-AppxPackage -Package '${pkgFullName}' -ErrorAction Stop`;
+    const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psCmd], {
+      windowsHide: true
+    });
+    activeUninstallProc = proc;
+    let errText = '';
+    proc.stderr.on('data', d => { errText += d.toString('utf8'); });
+    proc.on('close', code => {
+      activeUninstallProc = null;
+      if (isUninstallCancelled) {
+        event.sender.send('apps:uninstall-done', { success: false, cancelled: true });
+        return;
+      }
+      if (code === 0) {
+        event.sender.send('apps:uninstall-log', {
+          type: 'success',
+          text: isEs ? `✔ ${name} desinstalada limpiamente.\n` : `✔ ${name} uninstalled cleanly.\n`
+        });
+        event.sender.send('apps:uninstall-done', { success: true });
+      } else {
+        event.sender.send('apps:uninstall-log', {
+          type: 'error',
+          text: `✖ Error (${code}): ${errText.trim() || 'Remove-AppxPackage failed'}\n`
+        });
+        event.sender.send('apps:uninstall-done', { success: false });
+      }
+    });
     return;
   }
 
@@ -4278,7 +5152,7 @@ function httpsGetText(urlStr, timeoutMs = 10000, maxRedirects = 4) {
 
     const req = https.get(urlStr, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Wingetix/1.2.1',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Wingetix/1.3.0',
         'Accept': 'application/json, application/xml, text/xml, */*'
       }
     }, (res) => {
@@ -4757,7 +5631,7 @@ ipcMain.handle('gpu:download-and-install-driver', async (event, opts = {}) => {
       }
 
       const req = https.get(targetUrl, {
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Wingetix/1.2.1' }
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Wingetix/1.3.0' }
       }, (res) => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
           res.resume();
@@ -5317,7 +6191,7 @@ ipcMain.handle('restore:delete-all', async () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 const GITHUB_OWNER = 'joselyky';
 const GITHUB_REPO = 'Wingetix';
-const APP_CURRENT_VERSION = app.getVersion() || '1.2.1';
+const APP_CURRENT_VERSION = app.getVersion() || '1.3.0';
 
 // Private main-process state: renderer cannot spoof paths or bypass SHA-256 checks
 let pendingReleaseAssetMeta = null;
@@ -5580,7 +6454,7 @@ function downloadUpdateAsset(downloadUrl, assetName, onProgress) {
 
       const req = https.get(currentUrl, {
         headers: {
-          'User-Agent': 'Wingetix-AutoUpdater/1.2.1',
+          'User-Agent': 'Wingetix-AutoUpdater/1.3.0',
           'Accept': 'application/octet-stream'
         }
       }, res => {
@@ -5743,7 +6617,7 @@ ipcMain.handle('app:install-update', async () => {
   }
 });
 ipcMain.handle('app:open-external', async (_event, url) => {
-  if (url && (url.startsWith('https://') || url.startsWith('http://'))) {
+  if (url && (url.startsWith('https://') || url.startsWith('http://') || url === 'ms-windows-store://downloadsandupdates')) {
     await shell.openExternal(url);
     return { success: true };
   }

@@ -18,7 +18,7 @@ Function WingetPageCreate
     Abort
   ${EndIf}
 
-  ${NSD_CreateLabel} 0 0 100% 26u "WinGet Manager requiere el Administrador de paquetes de Windows (winget) para detectar y actualizar tus aplicaciones."
+  ${NSD_CreateLabel} 0 0 100% 26u "Wingetix requiere el Administrador de paquetes de Windows (winget) para detectar y actualizar tus aplicaciones."
   Pop $0
 
   ${NSD_CreateLabel} 0 28u 100% 22u "En la mayoria de instalaciones de Windows, winget esta desactivado en la terminal por falta de alias o configuracion de PATH."

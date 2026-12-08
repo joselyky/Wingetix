@@ -187,6 +187,57 @@ function bindLanguageControls() {
     });
   }
 
+  // Toggle --include-unknown updates option (persisted in settings.json)
+  const menuToggleUnknown = document.getElementById('menu-toggle-unknown');
+  const switchUnknown = document.getElementById('switch-unknown-versions');
+  const menuUnknownLabel = document.getElementById('menu-unknown-label');
+  let includeUnknownEnabled = false;
+
+  const syncUnknownToggleUI = () => {
+    const isEs = window.i18n?.currentLang === 'es';
+    if (menuUnknownLabel) {
+      menuUnknownLabel.textContent = isEs ? 'Incluir versiones desconocidas' : 'Include Unknown Versions';
+    }
+    const tooltipUnknown = document.getElementById('tooltip-unknown-versions');
+    if (tooltipUnknown) {
+      tooltipUnknown.textContent = isEs
+        ? 'Incluye apps de WinGet cuya versión instalada figura como "Unknown". Útil para descubrir más actualizaciones, aunque alguna app puede ya estar al día.'
+        : 'Includes WinGet apps whose installed version is reported as "Unknown". Useful to uncover extra updates, though some apps may already be up to date.';
+    }
+    if (menuToggleUnknown) {
+      menuToggleUnknown.setAttribute('aria-checked', includeUnknownEnabled ? 'true' : 'false');
+    }
+    if (switchUnknown) {
+      switchUnknown.classList.toggle('on', includeUnknownEnabled);
+    }
+  };
+
+  if (window.electronAPI?.getAppSettings) {
+    window.electronAPI.getAppSettings().then(res => {
+      includeUnknownEnabled = !!(res?.settings?.includeUnknownUpdates);
+      syncUnknownToggleUI();
+    }).catch(() => {});
+  }
+
+  if (menuToggleUnknown) {
+    menuToggleUnknown.addEventListener('click', async () => {
+      includeUnknownEnabled = !includeUnknownEnabled;
+      syncUnknownToggleUI();
+      if (window.electronAPI?.saveAppSettings) {
+        await window.electronAPI.saveAppSettings({ includeUnknownUpdates: includeUnknownEnabled }).catch(() => {});
+      }
+      const isEs = window.i18n?.currentLang === 'es';
+      showToast(
+        includeUnknownEnabled
+          ? (isEs ? 'Activado --include-unknown. Re-escaneando...' : 'Enabled --include-unknown. Rescanning...')
+          : (isEs ? 'Desactivado --include-unknown. Re-escaneando...' : 'Disabled --include-unknown. Rescanning...'),
+        'info'
+      );
+      setTimeout(() => closeDropdown(), 260);
+      if (!isUpdating) handleScan(true);
+    });
+  }
+
   // GitHub repository link
   if (menuOpenGithub) {
     menuOpenGithub.addEventListener('click', () => {
@@ -239,6 +290,348 @@ function bindLanguageControls() {
       } else {
         window.open('https://wingetix.com', '_blank');
       }
+    });
+  }
+
+  // ─── GitHub Release Watcher Submenu Modal (v1.3.0) ────────────────────────
+  const btnManageGhRepos = document.getElementById('btn-gh-manage-repos');
+  const modalGhWatcher = document.getElementById('modal-github-watcher');
+  const btnCloseGhWatcher = document.getElementById('btn-close-gh-watcher');
+  const inputGhRepo = document.getElementById('input-gh-repo');
+  const inputGhVer = document.getElementById('input-gh-version');
+  const btnGhAdd = document.getElementById('btn-gh-add-repo');
+  const ghErrorEl = document.getElementById('gh-watcher-error');
+  const ghListEl = document.getElementById('gh-watched-list');
+
+  const renderGhWatchedList = (repos = []) => {
+    if (!ghListEl) return;
+    const isEs = window.i18n?.currentLang === 'es';
+    const titleEl = document.getElementById('gh-watcher-modal-title');
+    const subEl = document.getElementById('gh-watcher-modal-sub');
+    if (titleEl) titleEl.textContent = isEs ? 'Rastreador de GitHub Releases' : 'GitHub Release Watcher';
+    if (subEl) subEl.textContent = isEs ? 'Sigue apps instaladas desde GitHub (ej. beeradmoore/dlss-swapper)' : 'Track apps installed from GitHub (e.g. beeradmoore/dlss-swapper)';
+    if (btnGhAdd) btnGhAdd.textContent = isEs ? 'Seguir' : 'Track';
+    if (inputGhVer) inputGhVer.placeholder = isEs ? 'Ver. actual (opc.)' : 'Current ver (opt.)';
+
+    if (!repos || repos.length === 0) {
+      ghListEl.innerHTML = `<div class="gh-watched-empty">${isEs ? 'Aún no sigues ningún repositorio de GitHub. Pega una URL o owner/repo arriba.' : 'No GitHub repositories tracked yet. Paste a GitHub URL or owner/repo above.'}</div>`;
+      return;
+    }
+
+    ghListEl.innerHTML = '';
+    repos.forEach(item => {
+      const hasUpd = item.latestVersion && item.latestVersion !== item.installedVersion;
+      const row = document.createElement('div');
+      row.className = 'gh-watched-row';
+      row.innerHTML = `
+        <div class="gh-watched-row-info">
+          <div class="gh-watched-row-name">
+            <span>${sanitize(item.name || item.repo)}</span>
+            <span class="selection-queue-status-pill ${hasUpd ? 'is-downloading' : 'is-completed'}">${hasUpd ? `${sanitize(item.installedVersion)} → ${sanitize(item.latestVersion)}` : `v${sanitize(item.latestVersion || item.installedVersion)}`}</span>
+          </div>
+          <div class="gh-watched-row-repo">${sanitize(item.repo)}${item.assetName ? ` · ${sanitize(item.assetName)}` : ''}</div>
+        </div>
+        <div class="gh-watched-row-actions">
+          <button type="button" class="selection-queue-item-remove gh-open-link" title="${isEs ? 'Abrir Release en GitHub' : 'Open GitHub Release'}">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </button>
+          <button type="button" class="selection-queue-item-remove gh-remove-btn" title="${isEs ? 'Dejar de seguir' : 'Stop tracking'}">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      `;
+      row.querySelector('.gh-open-link').addEventListener('click', () => {
+        if (window.electronAPI?.openExternalUrl && item.releaseUrl) {
+          window.electronAPI.openExternalUrl(item.releaseUrl);
+        }
+      });
+      row.querySelector('.gh-remove-btn').addEventListener('click', async () => {
+        if (!window.electronAPI?.githubRemoveWatched) return;
+        const res = await window.electronAPI.githubRemoveWatched(item.repo);
+        if (res?.success) {
+          renderGhWatchedList(res.repos);
+          if (!isUpdating) handleScan(true);
+        }
+      });
+      ghListEl.appendChild(row);
+    });
+  };
+
+  if (btnManageGhRepos && modalGhWatcher) {
+    btnManageGhRepos.addEventListener('click', async () => {
+      if (ghErrorEl) ghErrorEl.classList.add('hidden');
+      modalGhWatcher.classList.remove('hidden');
+      if (window.electronAPI?.githubListWatched) {
+        const res = await window.electronAPI.githubListWatched();
+        renderGhWatchedList(res?.repos || []);
+      }
+    });
+  }
+
+  const closeGhModal = () => {
+    if (modalGhWatcher) modalGhWatcher.classList.add('hidden');
+  };
+  if (btnCloseGhWatcher) btnCloseGhWatcher.addEventListener('click', closeGhModal);
+  if (modalGhWatcher) {
+    modalGhWatcher.addEventListener('click', (e) => {
+      if (e.target === modalGhWatcher) closeGhModal();
+    });
+  }
+
+  const submitGhRepo = async () => {
+    if (!inputGhRepo || !btnGhAdd || !window.electronAPI?.githubAddWatched) return;
+    const rawRepo = inputGhRepo.value.trim();
+    if (!rawRepo) return;
+    if (ghErrorEl) ghErrorEl.classList.add('hidden');
+    btnGhAdd.disabled = true;
+    const isEs = window.i18n?.currentLang === 'es';
+    btnGhAdd.textContent = isEs ? 'Buscando...' : 'Checking...';
+    try {
+      const res = await window.electronAPI.githubAddWatched({
+        repo: rawRepo,
+        installedVersion: inputGhVer ? inputGhVer.value.trim() : ''
+      });
+      if (!res?.success) {
+        if (ghErrorEl) {
+          ghErrorEl.textContent = res?.error || 'Could not fetch GitHub release.';
+          ghErrorEl.classList.remove('hidden');
+        }
+      } else {
+        inputGhRepo.value = '';
+        if (inputGhVer) inputGhVer.value = '';
+        renderGhWatchedList(res.repos || []);
+        showToast(isEs ? `Siguiendo ${res.entry.repo} (v${res.entry.latestVersion})` : `Tracking ${res.entry.repo} (v${res.entry.latestVersion})`, 'success');
+        if (!isUpdating) handleScan(true);
+      }
+    } finally {
+      btnGhAdd.disabled = false;
+      btnGhAdd.textContent = isEs ? 'Seguir' : 'Track';
+    }
+  };
+
+  if (btnGhAdd) btnGhAdd.addEventListener('click', submitGhRepo);
+  if (inputGhRepo) {
+    inputGhRepo.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitGhRepo();
+    });
+  }
+
+  // ── Fase C: Opt-In Developer Package Sources (pip, PowerShell, Choco, Scoop) ──
+  const menuDevProviders = document.getElementById('menu-dev-providers');
+  const btnOpenDevProviders = document.getElementById('btn-open-dev-providers');
+  const modalDevProviders = document.getElementById('modal-dev-providers');
+  const btnCloseDevProviders = document.getElementById('btn-close-dev-providers');
+  const devProvidersListEl = document.getElementById('dev-providers-list');
+
+  let devProvidersState = { powershell: false, pip: false, choco: false, scoop: false };
+  let devProvidersDirty = false;
+  let currentDevSourceFilter = 'all';
+
+  const getPackageDevSourceKey = (pkg) => {
+    const src = String((pkg && pkg.source) || '').toLowerCase();
+    const id = String((pkg && pkg.id) || '').toLowerCase();
+    if (src === 'pip' || src === 'pipx' || id.startsWith('pip:') || id.startsWith('pipx:')) return 'pip';
+    if (src === 'psgallery' || id.startsWith('psgallery:')) return 'powershell';
+    if (src === 'choco' || id.startsWith('choco:')) return 'choco';
+    if (src === 'scoop' || id.startsWith('scoop:')) return 'scoop';
+    return 'winget';
+  };
+  window.__getPackageDevSourceKey = getPackageDevSourceKey;
+  window.__getDevSourceFilter = () => currentDevSourceFilter;
+
+  const DEV_PROVIDER_META = [
+    {
+      key: 'pip',
+      name: 'Python (pip)',
+      chip: 'pip',
+      chipClass: 'is-pip',
+      descEn: 'Global Python packages via pip list --outdated (excludes .venv projects).',
+      descEs: 'Paquetes globales de Python vía pip list --outdated (excluye entornos .venv).'
+    },
+    {
+      key: 'powershell',
+      name: 'PowerShell Gallery',
+      chip: 'PSGallery',
+      chipClass: 'is-psgallery',
+      descEn: 'User-installed PowerShell modules via Get-InstalledModule / Find-Module.',
+      descEs: 'Módulos de PowerShell instalados por el usuario vía Get-InstalledModule.'
+    },
+    {
+      key: 'choco',
+      name: 'Chocolatey',
+      chip: 'Choco',
+      chipClass: 'is-choco',
+      descEn: 'Packages managed by Chocolatey via choco outdated -r.',
+      descEs: 'Paquetes gestionados por Chocolatey vía choco outdated -r.'
+    },
+    {
+      key: 'scoop',
+      name: 'Scoop',
+      chip: 'Scoop',
+      chipClass: 'is-scoop',
+      descEn: 'CLI tools & portable apps managed by Scoop via scoop status.',
+      descEs: 'Herramientas CLI y portables gestionadas por Scoop vía scoop status.'
+    }
+  ];
+
+  const syncDevProvidersSummaryUI = (devPackagesList = null) => {
+    const isEs = window.i18n?.currentLang === 'es';
+    const activeKeys = DEV_PROVIDER_META.filter(m => devProvidersState[m.key]);
+    const activeCount = activeKeys.length;
+
+    // Reset filter to 'all' if the selected provider was turned off
+    if (currentDevSourceFilter !== 'all' && currentDevSourceFilter !== 'winget' && !devProvidersState[currentDevSourceFilter]) {
+      currentDevSourceFilter = 'all';
+    }
+
+    const menuCount = document.getElementById('menu-dev-providers-count');
+    const menuLabel = document.getElementById('menu-dev-providers-label');
+    const barLabel = document.getElementById('dev-providers-bar-label');
+    const btnLabel = document.getElementById('dev-providers-btn-label');
+    const btnCount = document.getElementById('dev-providers-btn-count');
+    const pillsWrap = document.getElementById('dev-providers-active-pills');
+
+    if (menuCount) menuCount.textContent = String(activeCount);
+    if (menuLabel) menuLabel.textContent = isEs ? 'Fuentes de Desarrollador' : 'Developer Sources';
+    if (barLabel) barLabel.textContent = isEs ? 'Subapartados:' : 'Sources:';
+    if (btnLabel) btnLabel.textContent = isEs ? 'Fuentes' : 'Sources';
+    if (btnCount) btnCount.textContent = String(activeCount);
+
+    if (pillsWrap) {
+      const devPkgs = Array.isArray(devPackagesList)
+        ? devPackagesList
+        : (Array.isArray(filteredPackages)
+            ? filteredPackages.filter(p => !isPinnedPackage(p) && getUpdateTabCategory(p) === 'developer')
+            : []);
+
+      const countByKey = { all: devPkgs.length, winget: 0, pip: 0, powershell: 0, choco: 0, scoop: 0 };
+      devPkgs.forEach(p => {
+        const k = getPackageDevSourceKey(p);
+        countByKey[k] = (countByKey[k] || 0) + 1;
+      });
+
+      const subTabs = [
+        { key: 'all', label: isEs ? 'Todos' : 'All', cls: 'is-all', count: countByKey.all },
+        { key: 'winget', label: 'WinGet', cls: 'is-core', count: countByKey.winget },
+        ...activeKeys.map(m => ({ key: m.key, label: m.chip, cls: m.chipClass, count: countByKey[m.key] || 0 }))
+      ];
+
+      pillsWrap.innerHTML = '';
+      subTabs.forEach(st => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `dev-source-chip is-clickable ${st.cls}${currentDevSourceFilter === st.key ? ' is-selected' : ''}`;
+        btn.innerHTML = `<span>${st.label}</span><span class="dev-source-chip-count">${st.count}</span>`;
+        btn.addEventListener('click', () => {
+          if (currentDevSourceFilter === st.key) return;
+          currentDevSourceFilter = st.key;
+          renderPackageTable(filteredPackages);
+        });
+        pillsWrap.appendChild(btn);
+      });
+    }
+  };
+  window.__syncDevProvidersSummaryUI = syncDevProvidersSummaryUI;
+
+  // Load initial persisted devProviders from settings.json
+  if (window.electronAPI?.getSettings) {
+    window.electronAPI.getSettings().then(res => {
+      if (res?.settings?.devProviders) {
+        devProvidersState = { ...devProvidersState, ...res.settings.devProviders };
+      }
+      syncDevProvidersSummaryUI();
+    }).catch(() => {});
+  }
+
+  const openDevProvidersModal = async () => {
+    if (!modalDevProviders || !devProvidersListEl) return;
+    if (typeof closeBrandMenu === 'function') closeBrandMenu();
+    devProvidersDirty = false;
+    const isEs = window.i18n?.currentLang === 'es';
+    const titleEl = document.getElementById('dev-providers-modal-title');
+    const subEl = document.getElementById('dev-providers-modal-sub');
+    const footEl = document.getElementById('dev-providers-footer-note');
+    if (titleEl) titleEl.textContent = isEs ? 'Fuentes de Desarrollador (Opt-In)' : 'Developer Sources (Opt-In)';
+    if (subEl) subEl.textContent = isEs
+      ? 'Desactivadas por defecto para mantener el arranque rápido. Activa solo los gestores instalados en tu PC.'
+      : 'Disabled by default to keep scans fast. Enable extra developer managers installed on your PC.';
+    if (footEl) footEl.textContent = isEs
+      ? 'Guardado en settings.json (compatible con Modo Portable). Las actualizaciones aparecen en Developer & Tools.'
+      : 'Saved in settings.json (Portable-compatible). Updates appear under Developer & Tools.';
+
+    devProvidersListEl.innerHTML = `<div style="padding:18px;text-align:center;color:#9ca3af;font-size:12px;">${isEs ? 'Detectando gestores instalados...' : 'Detecting installed managers...'}</div>`;
+    modalDevProviders.classList.remove('hidden');
+
+    let statusMap = {};
+    try {
+      if (window.electronAPI?.getDevProvidersStatus) {
+        const res = await window.electronAPI.getDevProvidersStatus();
+        statusMap = res?.providers || {};
+      }
+    } catch (_) {}
+
+    devProvidersListEl.innerHTML = '';
+    DEV_PROVIDER_META.forEach(meta => {
+      const st = statusMap[meta.key] || { available: false, enabled: !!devProvidersState[meta.key] };
+      devProvidersState[meta.key] = !!st.enabled;
+      const isAvail = !!st.available;
+      const isOn = isAvail && !!st.enabled;
+
+      const row = document.createElement('div');
+      row.className = `dev-provider-row${isAvail ? '' : ' is-unavailable'}${isOn ? ' is-enabled' : ''}`;
+      row.innerHTML = `
+        <div class="dev-provider-info">
+          <div class="dev-provider-title-row">
+            <span class="dev-provider-name">${meta.name}</span>
+            <span class="dev-provider-status-pill ${isAvail ? 'is-available' : 'is-missing'}">
+              ${isAvail ? (isEs ? 'Instalado' : 'Available') : (isEs ? 'No instalado' : 'Not installed')}
+            </span>
+          </div>
+          <div class="dev-provider-desc">${isEs ? meta.descEs : meta.descEn}</div>
+        </div>
+        <button type="button" class="dev-provider-toggle-btn" role="switch" aria-checked="${isOn ? 'true' : 'false'}" ${isAvail ? '' : 'disabled'} title="${isAvail ? (isEs ? 'Activar / Desactivar' : 'Enable / Disable') : (isEs ? 'No encontrado en PATH' : 'Not found in PATH')}">
+          <span class="menu-toggle-switch${isOn ? ' on' : ''}">
+            <span class="menu-toggle-thumb"></span>
+          </span>
+        </button>
+      `;
+
+      const toggleBtn = row.querySelector('.dev-provider-toggle-btn');
+      const switchEl = row.querySelector('.menu-toggle-switch');
+      if (isAvail) {
+        const handleToggle = async () => {
+          const nextVal = !devProvidersState[meta.key];
+          devProvidersState[meta.key] = nextVal;
+          devProvidersDirty = true;
+          if (toggleBtn) toggleBtn.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+          if (switchEl) switchEl.classList.toggle('on', nextVal);
+          row.classList.toggle('is-enabled', nextVal);
+          syncDevProvidersSummaryUI();
+          if (window.electronAPI?.saveSettings) {
+            await window.electronAPI.saveSettings({ devProviders: { ...devProvidersState } }).catch(() => {});
+          }
+        };
+        row.addEventListener('click', handleToggle);
+      }
+      devProvidersListEl.appendChild(row);
+    });
+    syncDevProvidersSummaryUI();
+  };
+
+  const closeDevProvidersModal = () => {
+    if (modalDevProviders) modalDevProviders.classList.add('hidden');
+    if (devProvidersDirty) {
+      devProvidersDirty = false;
+      if (!isUpdating) handleScan(true);
+    }
+  };
+
+  if (menuDevProviders) menuDevProviders.addEventListener('click', openDevProvidersModal);
+  if (btnOpenDevProviders) btnOpenDevProviders.addEventListener('click', openDevProvidersModal);
+  if (btnCloseDevProviders) btnCloseDevProviders.addEventListener('click', closeDevProvidersModal);
+  if (modalDevProviders) {
+    modalDevProviders.addEventListener('click', (e) => {
+      if (e.target === modalDevProviders) closeDevProvidersModal();
     });
   }
 
@@ -605,15 +998,16 @@ function escapeQueueId(id) {
 
 function initQueueUI(items) {
   currentQueueItems = items;
-  if (!queueDrawer || !queueItemsList) return;
-
-  queueItemsList.innerHTML = '';
-  queueDrawer.classList.remove('hidden');
-  queueDrawer.classList.remove('collapsed');
+  // Render live progress directly inside the right-side Updates Selection Drawer
+  initRightDrawerLiveQueue(items);
   if (btnStatusQueueToggle) {
     btnStatusQueueToggle.classList.remove('hidden');
     if (statusQueueLabel) statusQueueLabel.textContent = T('queue_status_counter', { done: 0, total: items.length });
   }
+  if (!queueDrawer || !queueItemsList) return;
+  // Keep legacy bottom drawer hidden since progress is now integrated into the right-side drawer
+  queueDrawer.classList.add('hidden');
+  queueItemsList.innerHTML = '';
   if (queueSummaryText) {
     queueSummaryText.textContent = T('queue_summary_completed', { done: 0, total: items.length });
   }
@@ -695,6 +1089,7 @@ function initQueueUI(items) {
 }
 
 function updateQueueUI(data) {
+  updateRightDrawerLiveItem(data);
   const safeId = escapeQueueId(data.pkgId);
   const card = document.getElementById(`queue-card-${safeId}`);
   const badge = document.getElementById(`queue-badge-${safeId}`);
@@ -1382,7 +1777,7 @@ function handleUpdateAll() {
   }
 
   // Filter packages based on active tab (ensuring no system or pinned packages)
-  const activePackages = allPackages.filter(pkg => getPackageCategory(pkg) === currentTab && !isSystemPackage(pkg) && !isPinnedPackage(pkg));
+  const activePackages = allPackages.filter(pkg => getUpdateTabCategory(pkg) === currentTab && !isSystemPackage(pkg) && !isPinnedPackage(pkg));
 
   if (activePackages.length === 0) {
     showToast((window.i18n && window.i18n.t) ? window.i18n.t('toast_no_apps_tab') : 'No applications to update in this tab.', 'error');
@@ -1522,20 +1917,10 @@ function bindTabs() {
       if (currentTab === 'everyday') return;
       currentTab = 'everyday';
       tabEveryday.classList.add('active');
-      if (tabGames) tabGames.classList.remove('active');
       if (tabDeveloper) tabDeveloper.classList.remove('active');
       if (tabPinned) tabPinned.classList.remove('active');
-      renderPackageTable(filteredPackages);
-    });
-  }
-  if (tabGames) {
-    tabGames.addEventListener('click', () => {
-      if (currentTab === 'games') return;
-      currentTab = 'games';
-      tabGames.classList.add('active');
-      if (tabEveryday) tabEveryday.classList.remove('active');
-      if (tabDeveloper) tabDeveloper.classList.remove('active');
-      if (tabPinned) tabPinned.classList.remove('active');
+      const tabGithubEl = document.getElementById('tab-github');
+      if (tabGithubEl) tabGithubEl.classList.remove('active');
       renderPackageTable(filteredPackages);
     });
   }
@@ -1545,8 +1930,9 @@ function bindTabs() {
       currentTab = 'developer';
       tabDeveloper.classList.add('active');
       if (tabEveryday) tabEveryday.classList.remove('active');
-      if (tabGames) tabGames.classList.remove('active');
       if (tabPinned) tabPinned.classList.remove('active');
+      const tabGithubEl = document.getElementById('tab-github');
+      if (tabGithubEl) tabGithubEl.classList.remove('active');
       renderPackageTable(filteredPackages);
     });
   }
@@ -1556,9 +1942,64 @@ function bindTabs() {
       currentTab = 'pinned';
       tabPinned.classList.add('active');
       if (tabEveryday) tabEveryday.classList.remove('active');
-      if (tabGames) tabGames.classList.remove('active');
       if (tabDeveloper) tabDeveloper.classList.remove('active');
+      const tabGithubEl = document.getElementById('tab-github');
+      if (tabGithubEl) tabGithubEl.classList.remove('active');
       renderPackageTable(filteredPackages);
+    });
+  }
+  const tabGithubEl = document.getElementById('tab-github');
+  if (tabGithubEl) {
+    tabGithubEl.addEventListener('click', () => {
+      if (currentTab === 'github') return;
+      currentTab = 'github';
+      tabGithubEl.classList.add('active');
+      if (tabEveryday) tabEveryday.classList.remove('active');
+      if (tabDeveloper) tabDeveloper.classList.remove('active');
+      if (tabPinned) tabPinned.classList.remove('active');
+      renderPackageTable(filteredPackages);
+    });
+  }
+
+  // Bind inline GitHub tab form
+  const inputGhTabRepo = document.getElementById('input-gh-tab-repo');
+  const inputGhTabVer = document.getElementById('input-gh-tab-version');
+  const btnGhTabAdd = document.getElementById('btn-gh-tab-add');
+  const ghTabError = document.getElementById('gh-tab-error');
+
+  const submitGhTabRepo = async () => {
+    if (!inputGhTabRepo || !btnGhTabAdd || !window.electronAPI?.githubAddWatched) return;
+    const rawRepo = inputGhTabRepo.value.trim();
+    if (!rawRepo) return;
+    if (ghTabError) ghTabError.classList.add('hidden');
+    const isEs = window.i18n?.currentLang === 'es';
+    btnGhTabAdd.disabled = true;
+    btnGhTabAdd.textContent = isEs ? 'Buscando...' : 'Checking...';
+    try {
+      const res = await window.electronAPI.githubAddWatched({
+        repo: rawRepo,
+        installedVersion: inputGhTabVer ? inputGhTabVer.value.trim() : ''
+      });
+      if (!res?.success) {
+        if (ghTabError) {
+          ghTabError.textContent = res?.error || 'Could not fetch GitHub release.';
+          ghTabError.classList.remove('hidden');
+        }
+      } else {
+        inputGhTabRepo.value = '';
+        if (inputGhTabVer) inputGhTabVer.value = '';
+        showToast(isEs ? `Siguiendo ${res.entry.repo} (v${res.entry.latestVersion})` : `Tracking ${res.entry.repo} (v${res.entry.latestVersion})`, 'success');
+        if (!isUpdating) handleScan(true);
+      }
+    } finally {
+      btnGhTabAdd.disabled = false;
+      btnGhTabAdd.textContent = isEs ? '+ Seguir' : '+ Track';
+    }
+  };
+  if (btnGhTabAdd) btnGhTabAdd.addEventListener('click', submitGhTabRepo);
+  if (inputGhTabRepo) {
+    inputGhTabRepo.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitGhTabRepo();
     });
   }
 
@@ -1603,12 +2044,19 @@ function bindTabs() {
   if (tabInstSystem) {
     tabInstSystem.addEventListener('click', () => {
       if (currentInstalledTab === 'system') return;
-      currentInstalledTab = 'system';
-      tabInstSystem.classList.add('active');
-      if (tabInstEveryday) tabInstEveryday.classList.remove('active');
-      if (tabInstGames) tabInstGames.classList.remove('active');
-      if (tabInstDeveloper) tabInstDeveloper.classList.remove('active');
-      renderInstalledAppsTable(filteredInstalledApps);
+      const isEs = window.i18n?.currentLang === 'es';
+      const warnMsg = isEs
+        ? '⚠️ Componentes Críticos del Sistema y Controladores\n\nEste apartado contiene librerías compartidas (Visual C++, .NET, DirectX) y controladores esenciales de Windows. Desinstalarlos puede hacer que aplicaciones, juegos o el propio Windows dejen de funcionar.\n\n¿Seguro que quieres acceder?'
+        : '⚠️ Critical System Components & Drivers\n\nThis section contains shared libraries (Visual C++, .NET, DirectX) and essential Windows drivers. Uninstalling them may cause applications, games, or Windows itself to crash or become unstable.\n\nAre you sure you want to continue?';
+      const confirmLabel = isEs ? 'Sí, entiendo el riesgo' : 'Yes, I understand';
+      showConfirmationModal(warnMsg, () => {
+        currentInstalledTab = 'system';
+        tabInstSystem.classList.add('active');
+        if (tabInstEveryday) tabInstEveryday.classList.remove('active');
+        if (tabInstGames) tabInstGames.classList.remove('active');
+        if (tabInstDeveloper) tabInstDeveloper.classList.remove('active');
+        renderInstalledAppsTable(filteredInstalledApps);
+      }, 3, confirmLabel);
     });
   }
 }
@@ -1672,6 +2120,8 @@ function isSystemPackage(pkg) {
     'chipset',
     'touchpad',
     'bluetooth driver',
+    'epic online services',
+    'epiconlineservices',
     'audio driver',
     'wireless driver',
     'ethernet driver',
@@ -1909,22 +2359,42 @@ function isDeveloperPackage(pkg) {
   if (id.startsWith('python.') || id.startsWith('git.') || id.startsWith('github.') ||
       id.startsWith('microsoft.visualstudio') || id.startsWith('microsoft.vscode') ||
       id.startsWith('openjs.nodejs') || id.startsWith('docker.') || id.startsWith('oracle.jdk') ||
-      id.startsWith('eclipse.temurin') || id.startsWith('rustlang.') || id.startsWith('golang.')) {
+      id.startsWith('eclipse.temurin') || id.startsWith('rustlang.') || id.startsWith('golang.') ||
+      id.startsWith('anthropic.') || id.startsWith('anysphere.') || id.startsWith('jetbrains.') ||
+      id.startsWith('cisco.') || id.startsWith('oracle.virtualbox') || id.startsWith('vmware.')) {
     return true;
   }
 
-  // Developer tools, compilers, runtimes & IDEs keywords
+  // Developer tools, AI coding assistants, networking, VMs, compilers, runtimes & IDEs
   const devKeywords = [
-    'python', 'visual studio', 'vscode', 'visualstudio', 'node.js', 'nodejs',
-    'git lfs', 'git bash', 'git gui', 'github desktop', 'github cli',
-    'antigravity', 'ffmpeg', 'docker', 'cmake', 'mingw', 'llvm', 'clang',
-    'android studio', 'intellij', 'pycharm', 'clion', 'webstorm', 'rider', 'datagrip',
-    'postman', 'insomnia', 'dbeaver', 'pgadmin', 'mysql workbench', 'mongodb compass',
-    'sublime text', 'neovim', 'wireshark', 'windows terminal', 'powershell 7',
-    'deno', 'bun', 'rustup', 'cargo', 'golang', 'open-jdk', 'openjdk', 'jdk', 'temurin'
+    // AI & coding assistants
+    'claude', 'anthropic', 'antigravity', 'windsurf', 'anysphere', 'ollama', 'lm studio',
+    // Languages, compilers & runtimes
+    'python', 'node.js', 'nodejs', 'deno', 'bun', 'rustup', 'cargo', 'golang',
+    'open-jdk', 'openjdk', 'jdk', 'temurin', 'cmake', 'mingw', 'llvm', 'clang',
+    'anaconda', 'miniconda', 'flutter', 'gradle', 'maven', 'pnpm', 'nvm', 'arduino', 'platformio',
+    // IDEs, editors & terminals
+    'visual studio', 'vscode', 'visualstudio', 'android studio', 'jetbrains',
+    'intellij', 'pycharm', 'clion', 'webstorm', 'rider', 'datagrip', 'goland', 'phpstorm', 'rubymine',
+    'sublime text', 'notepad++', 'neovim', 'windows terminal', 'powershell 7', 'alacritty', 'wezterm', 'cmder',
+    // Git & VCS
+    'git lfs', 'git bash', 'git gui', 'github desktop', 'github cli', 'gitkraken', 'sourcetree', 'tortoisegit',
+    // API, databases & local servers
+    'postman', 'insomnia', 'bruno', 'dbeaver', 'heidisql', 'pgadmin', 'mysql', 'postgresql',
+    'mongodb compass', 'redis', 'sqlite', 'xampp', 'laragon', 'nginx',
+    // Networking, virtualization, containers & DevOps
+    'docker', 'packet tracer', 'wireshark', 'nmap', 'putty', 'winscp', 'filezilla', 'mobaxterm',
+    'virtualbox', 'vmware', 'vagrant', 'terraform', 'kubectl', 'kubernetes', 'ansible', 'ngrok', 'fiddler',
+    // CLI & dev utilities
+    'ffmpeg', 'godot', 'unity hub', 'rstudio'
   ];
 
   if (devKeywords.some(k => name.includes(k) || id.includes(k) || publisher.includes(k))) {
+    return true;
+  }
+
+  // Exact short names that could otherwise cause false positives
+  if (name === 'cursor' || name === 'zed' || name === 'warp' || name === 'wsl') {
     return true;
   }
 
@@ -1969,6 +2439,7 @@ async function handlePinPackage(pkg) {
       available: pkg.available || '',
       publisher: pkg.publisher || '',
       iconBase64: pkg.iconBase64 || '',
+      sizeMb: pkg.sizeMb || 0,
       source: pkg.source || 'winget'
     });
     if (res && res.success) {
@@ -1981,6 +2452,7 @@ async function handlePinPackage(pkg) {
           available: pkg.available || '',
           publisher: pkg.publisher || '',
           iconBase64: pkg.iconBase64 || '',
+          sizeMb: pkg.sizeMb || 0,
           source: pkg.source || 'winget',
           pinType: 'Blocking'
         });
@@ -2025,24 +2497,47 @@ function getPackageCategory(pkg) {
   return 'everyday';
 }
 
+// Updates view has no Games tab (WinGet manages launchers/apps, not DRM game patches);
+// gaming launchers/services appear under Everyday Apps while Uninstaller keeps its Games tab.
+function getUpdateTabCategory(pkg) {
+  if (pkg && (pkg.source === 'github' || String(pkg.id || '').startsWith('GitHub:'))) return 'github';
+  if (pkg && (['pip', 'pipx', 'psgallery', 'choco', 'scoop'].includes(String(pkg.source || '').toLowerCase()) || /^(Pip|Pipx|PSGallery|Choco|Scoop):/i.test(String(pkg.id || '')))) {
+    return 'developer';
+  }
+  const cat = getPackageCategory(pkg);
+  return cat === 'games' ? 'everyday' : cat;
+}
+
 function updateBadges(packages) {
   const unpinned = packages.filter(pkg => !isPinnedPackage(pkg));
-  const everydayCount  = unpinned.filter(pkg => getPackageCategory(pkg) === 'everyday').length;
-  const gamesCount     = unpinned.filter(pkg => getPackageCategory(pkg) === 'games').length;
-  const developerCount = unpinned.filter(pkg => getPackageCategory(pkg) === 'developer').length;
+  const everydayCount  = unpinned.filter(pkg => getUpdateTabCategory(pkg) === 'everyday').length;
+  const developerCount = unpinned.filter(pkg => getUpdateTabCategory(pkg) === 'developer').length;
+  const githubCount    = unpinned.filter(pkg => getUpdateTabCategory(pkg) === 'github').length;
   const pinnedCount    = pinnedPackages.length;
 
   if (badgeEveryday)  badgeEveryday.textContent = everydayCount;
-  if (badgeGames)     badgeGames.textContent = gamesCount;
   if (badgeDeveloper) badgeDeveloper.textContent = developerCount;
+  const badgeGithub = document.getElementById('badge-github');
+  if (badgeGithub)    badgeGithub.textContent = githubCount;
   if (badgePinned)    badgePinned.textContent = pinnedCount;
   if (badgeSystem)    badgeSystem.textContent = '0';
+}
+
+async function renderGithubTabTrackedChips() {
+  const countEl = document.getElementById('gh-manage-repos-count');
+  const labelEl = document.getElementById('gh-manage-repos-label');
+  if (!window.electronAPI?.githubListWatched) return;
+  const res = await window.electronAPI.githubListWatched().catch(() => null);
+  const repos = res?.repos || [];
+  const isEs = window.i18n?.currentLang === 'es';
+  if (labelEl) labelEl.textContent = isEs ? 'Repositorios' : 'Repos';
+  if (countEl) countEl.textContent = String(repos.length);
 }
 
 function renderPackageTable(packages) {
   updateBadges(packages);
 
-  if (currentTab === 'system') currentTab = 'everyday';
+  if (currentTab === 'system' || currentTab === 'games') currentTab = 'everyday';
 
   // Toggle Banners in Updates view
   const updatesDevBanner = document.getElementById('updates-dev-warning-banner');
@@ -2062,12 +2557,44 @@ function renderPackageTable(packages) {
     }
   }
 
+  const updatesGithubBar = document.getElementById('updates-github-bar');
+  if (updatesGithubBar) {
+    if (currentTab === 'github') {
+      updatesGithubBar.classList.remove('hidden');
+      const isEs = window.i18n?.currentLang === 'es';
+      const btnAdd = document.getElementById('btn-gh-tab-add');
+      const verIn = document.getElementById('input-gh-tab-version');
+      if (btnAdd && !btnAdd.disabled) btnAdd.textContent = isEs ? '+ Seguir' : '+ Track';
+      if (verIn) verIn.placeholder = isEs ? 'Ver. actual (opc.)' : 'Current ver (opt.)';
+      renderGithubTabTrackedChips();
+    } else {
+      updatesGithubBar.classList.add('hidden');
+    }
+  }
+
+  const updatesDevProvidersBar = document.getElementById('updates-dev-providers-bar');
+  const allDevTabPackages = packages.filter(pkg => !isPinnedPackage(pkg) && getUpdateTabCategory(pkg) === 'developer');
+  if (updatesDevProvidersBar) {
+    if (currentTab === 'developer') {
+      updatesDevProvidersBar.classList.remove('hidden');
+      if (typeof window.__syncDevProvidersSummaryUI === 'function') window.__syncDevProvidersSummaryUI(allDevTabPackages);
+    } else {
+      updatesDevProvidersBar.classList.add('hidden');
+    }
+  }
+
   // Active packages for current tab
   let activePackages = [];
+  const devFilter = (typeof window.__getDevSourceFilter === 'function') ? window.__getDevSourceFilter() : 'all';
+  const getDevKey = (typeof window.__getPackageDevSourceKey === 'function') ? window.__getPackageDevSourceKey : () => 'winget';
   if (currentTab === 'pinned') {
     activePackages = pinnedPackages;
+  } else if (currentTab === 'developer') {
+    activePackages = devFilter === 'all'
+      ? allDevTabPackages
+      : allDevTabPackages.filter(pkg => getDevKey(pkg) === devFilter);
   } else {
-    activePackages = packages.filter(pkg => !isPinnedPackage(pkg) && getPackageCategory(pkg) === currentTab);
+    activePackages = packages.filter(pkg => !isPinnedPackage(pkg) && getUpdateTabCategory(pkg) === currentTab);
   }
 
   packageTbody.innerHTML = '';
@@ -2076,19 +2603,66 @@ function renderPackageTable(packages) {
     let emptyMsg = '';
     if (currentTab === 'pinned') {
       emptyMsg = T('empty_updates_pinned');
-    } else if (currentTab === 'games') {
-      emptyMsg = T('empty_updates_games');
+    } else if (currentTab === 'github') {
+      const isEs = window.i18n?.currentLang === 'es';
+      emptyMsg = isEs
+        ? 'No hay actualizaciones pendientes en tus repositorios de GitHub. Añade uno arriba con owner/repo.'
+        : 'No pending updates in your tracked GitHub repositories. Add one above using owner/repo.';
     } else if (currentTab === 'developer') {
       emptyMsg = T('empty_updates_developer');
     } else {
       emptyMsg = T('empty_updates_everyday');
     }
-    packageTbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 32px; color: var(--color-text-secondary);">${emptyMsg}</td></tr>`;
+    packageTbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 32px; color: var(--color-text-secondary);">${emptyMsg}</td></tr>`;
     syncHeaderCheckbox();
     return;
   }
 
-  activePackages.forEach((pkg, index) => {
+  // In Developer & Tools "All" view, group rows cleanly by provider sub-section
+  const DEV_GROUP_ORDER = ['winget', 'pip', 'powershell', 'choco', 'scoop'];
+  const DEV_GROUP_LABELS = {
+    winget:     { label: 'WinGet',             cls: 'is-core' },
+    pip:        { label: 'Python (pip)',       cls: 'is-pip' },
+    powershell: { label: 'PowerShell Gallery', cls: 'is-psgallery' },
+    choco:      { label: 'Chocolatey',         cls: 'is-choco' },
+    scoop:      { label: 'Scoop',              cls: 'is-scoop' }
+  };
+  let orderedActivePackages = activePackages;
+  const shouldGroupDev = currentTab === 'developer' && devFilter === 'all';
+  const groupCounts = {};
+  if (shouldGroupDev) {
+    orderedActivePackages = [...activePackages].sort((a, b) => {
+      const ia = DEV_GROUP_ORDER.indexOf(getDevKey(a));
+      const ib = DEV_GROUP_ORDER.indexOf(getDevKey(b));
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    orderedActivePackages.forEach(p => {
+      const k = getDevKey(p);
+      groupCounts[k] = (groupCounts[k] || 0) + 1;
+    });
+  }
+
+  let lastDevGroupKey = null;
+  orderedActivePackages.forEach((pkg, index) => {
+    if (shouldGroupDev) {
+      const gKey = getDevKey(pkg);
+      if (gKey !== lastDevGroupKey) {
+        lastDevGroupKey = gKey;
+        const gMeta = DEV_GROUP_LABELS[gKey] || { label: gKey, cls: 'is-core' };
+        const hdrTr = document.createElement('tr');
+        hdrTr.className = 'pkg-group-header-row';
+        hdrTr.innerHTML = `
+          <td colspan="6">
+            <div class="pkg-group-header-inner">
+              <span class="pkg-group-dot ${gMeta.cls}"></span>
+              <span class="pkg-group-title">${gMeta.label}</span>
+              <span class="pkg-group-count">${groupCounts[gKey] || 0}</span>
+            </div>
+          </td>
+        `;
+        packageTbody.appendChild(hdrTr);
+      }
+    }
     const tr = document.createElement('tr');
     tr.dataset.id = pkg.id;
     tr.style.animationDelay = `${index * 0.02}s`;
@@ -2099,6 +2673,20 @@ function renderPackageTable(packages) {
     }
 
     const iconHtml = renderAppIcon(pkg);
+    const pkgSrcLower = (pkg.source || '').toLowerCase();
+    const sourceBadgeMap = {
+      msstore:   { cls: 'source-origin-msstore',   label: 'MS Store',  title: 'Microsoft Store' },
+      github:    { cls: 'source-origin-github',    label: 'GitHub',    title: 'GitHub Releases' },
+      pip:       { cls: 'source-origin-pip',       label: 'pip',       title: 'Python PyPI (pip)' },
+      pipx:      { cls: 'source-origin-pip',       label: 'pipx',      title: 'Python pipx' },
+      psgallery: { cls: 'source-origin-psgallery', label: 'PSGallery', title: 'PowerShell Gallery' },
+      choco:     { cls: 'source-origin-choco',     label: 'Choco',     title: 'Chocolatey' },
+      scoop:     { cls: 'source-origin-scoop',     label: 'Scoop',     title: 'Scoop' }
+    };
+    const badgeMeta = sourceBadgeMap[pkgSrcLower];
+    const updateSourceBadge = badgeMeta
+      ? `<span class="source-origin-badge ${badgeMeta.cls}" title="${badgeMeta.title}">${badgeMeta.label}</span>`
+      : '';
 
     const metaParts = [];
     if (pkg.publisher && pkg.publisher !== 'Desconocido' && pkg.publisher !== 'Unknown') {
@@ -2136,13 +2724,10 @@ function renderPackageTable(packages) {
         <div class="app-info-cell">
           ${iconHtml}
           <div class="app-name-details">
-            <div class="app-name">${sanitize(pkg.name)}</div>
+            <div class="app-name" title="${sanitize(pkg.id)}">${sanitize(pkg.name)}${updateSourceBadge}</div>
             ${metaParts.length > 0 ? `<div class="app-sub-meta">${metaParts.join('')}</div>` : ''}
           </div>
         </div>
-      </td>
-      <td class="col-id">
-        <div class="app-id">${sanitize(pkg.id)}</div>
       </td>
       <td class="col-version">
         <span class="version-badge badge-version">${sanitize(pkg.version || '—')}</span>
@@ -2205,9 +2790,15 @@ function renderPackageTable(packages) {
 
 // ─── Checkbox Helpers ──────────────────────────────────────────────────────────
 function setAllCheckboxes(checked) {
+  const devFilter = (typeof window.__getDevSourceFilter === 'function') ? window.__getDevSourceFilter() : 'all';
+  const getDevKey = (typeof window.__getPackageDevSourceKey === 'function') ? window.__getPackageDevSourceKey : () => 'winget';
   const activePackages = currentTab === 'pinned'
     ? pinnedPackages
-    : filteredPackages.filter(pkg => !isPinnedPackage(pkg) && getPackageCategory(pkg) === currentTab);
+    : filteredPackages.filter(pkg => {
+        if (isPinnedPackage(pkg) || getUpdateTabCategory(pkg) !== currentTab) return false;
+        if (currentTab === 'developer' && devFilter !== 'all') return getDevKey(pkg) === devFilter;
+        return true;
+      });
 
   activePackages.forEach(pkg => {
     if (checked) {
@@ -2264,6 +2855,261 @@ function updateStats() {
   if (btnUpdateEverything) {
     btnUpdateEverything.disabled = actionablePackages.length === 0 || isUpdating;
   }
+  renderUpdatesSelectionDrawer();
+}
+
+let updatesDrawerMode = 'selection'; // 'selection' | 'live'
+let updatesDrawerLiveState = [];
+
+function initRightDrawerLiveQueue(items) {
+  updatesDrawerMode = 'live';
+  updatesDrawerLiveState = (items || []).map(item => ({
+    id: item.id,
+    name: item.name || item.id,
+    version: item.version || '',
+    available: item.available || '',
+    iconBase64: item.iconBase64 || '',
+    status: 'pending',
+    percent: 0,
+    downloadedMB: '0.0',
+    totalMB: '—',
+    speedMBs: '0.0',
+    message: window.i18n?.currentLang === 'es' ? 'En cola' : 'Queued'
+  }));
+  renderUpdatesSelectionDrawer();
+}
+
+function updateRightDrawerLiveItem(data) {
+  if (!data || !data.pkgId || updatesDrawerMode !== 'live') return;
+  const entry = updatesDrawerLiveState.find(i => i.id === data.pkgId);
+  if (!entry) return;
+
+  if (data.status) entry.status = data.status;
+  if (typeof data.percent === 'number' && !isNaN(data.percent)) entry.percent = data.percent;
+  if (data.downloadedMB !== undefined) entry.downloadedMB = data.downloadedMB;
+  if (data.totalMB !== undefined) entry.totalMB = data.totalMB;
+  if (data.speedMBs !== undefined) entry.speedMBs = data.speedMBs;
+  if (data.message !== undefined) entry.message = data.message;
+
+  renderUpdatesSelectionDrawer();
+}
+
+function renderUpdatesSelectionDrawer() {
+  const drawer = document.getElementById('updates-selection-drawer');
+  const listEl = document.getElementById('updates-selection-list');
+  if (!drawer || !listEl) return;
+
+  // If update finished and user starts selecting new apps, return to selection mode
+  if (updatesDrawerMode === 'live' && !isUpdating && selectedPackageIds.size > 0) {
+    updatesDrawerMode = 'selection';
+    updatesDrawerLiveState = [];
+  }
+
+  const isEs = window.i18n?.currentLang === 'es';
+  const titleEl = document.getElementById('updates-drawer-title');
+  const countEl = document.getElementById('updates-drawer-count');
+  const clearBtn = document.getElementById('btn-clear-updates-queue');
+  const sizeLabelEl = document.getElementById('updates-drawer-size-label');
+  const totalSizeEl = document.getElementById('updates-drawer-total-size');
+  const ctaBtn = document.getElementById('btn-drawer-update-selected');
+  const ctaLabel = document.getElementById('updates-drawer-cta-label');
+
+  // LIVE PROGRESS MODE: Keep right-side drawer open with real-time progress bars
+  if (updatesDrawerMode === 'live' && updatesDrawerLiveState.length > 0) {
+    const doneCount = updatesDrawerLiveState.filter(i => i.status === 'completed').length;
+    const totalCount = updatesDrawerLiveState.length;
+    const settledStatuses = new Set(['completed', 'error', 'cancelled', 'admin-needed', 'in-use']);
+    const allSettled = updatesDrawerLiveState.every(i => settledStatuses.has(i.status));
+    const isQueueActive = isUpdating && !allSettled;
+
+    if (titleEl) {
+      titleEl.textContent = isQueueActive
+        ? (isEs ? 'Actualizando cola' : 'Updating Queue')
+        : (isEs ? 'Actualización completada' : 'Updates Completed');
+    }
+    if (countEl) countEl.textContent = `${doneCount}/${totalCount}`;
+    if (clearBtn) {
+      clearBtn.textContent = isQueueActive ? (isEs ? 'En curso' : 'Running') : (isEs ? 'Cerrar' : 'Close');
+      clearBtn.disabled = isQueueActive;
+      clearBtn.onclick = () => {
+        if (isQueueActive) return;
+        updatesDrawerMode = 'selection';
+        updatesDrawerLiveState = [];
+        renderUpdatesSelectionDrawer();
+      };
+    }
+
+    listEl.innerHTML = '';
+    updatesDrawerLiveState.forEach(entry => {
+      const st = entry.status || 'pending';
+      let pillClass = '';
+      let fillClass = '';
+      let pillText = isEs ? 'En cola' : 'Queued';
+      let leftMeta = entry.message || '';
+      let rightMeta = '';
+
+      if (st === 'starting' || st === 'downloading') {
+        pillClass = 'is-downloading';
+        pillText = `${Math.round(entry.percent || 0)}%`;
+        leftMeta = (entry.totalMB && entry.totalMB !== '—')
+          ? `${entry.downloadedMB || '0.0'} / ${entry.totalMB} MB`
+          : (entry.message || (isEs ? 'Descargando...' : 'Downloading...'));
+        rightMeta = (entry.speedMBs && entry.speedMBs !== '0.0' && entry.speedMBs !== '—') ? `${entry.speedMBs} MB/s` : '';
+      } else if (st === 'installing') {
+        pillClass = 'is-installing';
+        fillClass = 'is-installing';
+        pillText = isEs ? 'Instalando' : 'Installing';
+        leftMeta = entry.message || (isEs ? 'Aplicando paquete...' : 'Installing package...');
+      } else if (st === 'completed') {
+        pillClass = 'is-completed';
+        fillClass = 'is-completed';
+        pillText = isEs ? '✔ Listo' : '✔ Done';
+        leftMeta = entry.message || (isEs ? 'Actualizado' : 'Updated');
+        rightMeta = '100%';
+      } else if (st === 'error' || st === 'cancelled' || st === 'admin-needed' || st === 'in-use') {
+        pillClass = 'is-error';
+        fillClass = 'is-error';
+        pillText = st === 'cancelled' ? (isEs ? 'Cancelado' : 'Cancelled') : 'Error';
+        leftMeta = entry.message || (isEs ? 'Error en instalación' : 'Install failed');
+      }
+
+      const item = document.createElement('div');
+      item.className = 'selection-queue-item has-progress';
+      const pctWidth = st === 'completed' ? 100 : Math.max(0, Math.min(100, Number(entry.percent) || 0));
+      item.innerHTML = `
+        <div class="selection-queue-item-top">
+          <div class="selection-queue-item-icon">${renderAppIcon(entry)}</div>
+          <div class="selection-queue-item-info">
+            <div class="selection-queue-item-name" title="${sanitize(entry.name)}">${sanitize(entry.name)}</div>
+            <div class="selection-queue-item-meta">${sanitize(entry.version ? `${entry.version} → ${entry.available || ''}` : (entry.id || ''))}</div>
+          </div>
+          <span class="selection-queue-status-pill ${pillClass}">${sanitize(pillText)}</span>
+        </div>
+        <div class="selection-queue-progress-wrap">
+          <div class="selection-queue-progress-track">
+            <div class="selection-queue-progress-fill ${fillClass}" style="width: ${pctWidth}%;"></div>
+          </div>
+          <div class="selection-queue-progress-meta">
+            <span class="selection-queue-progress-msg" title="${sanitize(leftMeta)}">${sanitize(leftMeta)}</span>
+            <span>${sanitize(rightMeta)}</span>
+          </div>
+        </div>
+      `;
+      listEl.appendChild(item);
+    });
+
+    if (sizeLabelEl) sizeLabelEl.textContent = isEs ? 'Progreso total' : 'Overall progress';
+    if (totalSizeEl) totalSizeEl.textContent = `${doneCount} / ${totalCount}`;
+    if (ctaBtn && ctaLabel) {
+      const ctaSvg = ctaBtn.querySelector('svg');
+      if (isQueueActive) {
+        ctaBtn.disabled = false;
+        ctaBtn.className = 'btn selection-drawer-cta selection-drawer-cta-danger';
+        if (ctaSvg) ctaSvg.style.display = 'none';
+        ctaLabel.textContent = isEs ? 'Cancelar actualización' : 'Cancel Update';
+        ctaBtn.onclick = () => {
+          if (window.electronAPI?.cancelUpgrade) window.electronAPI.cancelUpgrade();
+        };
+      } else {
+        ctaBtn.disabled = false;
+        ctaBtn.className = 'btn btn-secondary selection-drawer-cta';
+        if (ctaSvg) ctaSvg.style.display = 'none';
+        ctaLabel.textContent = isEs ? 'Cerrar cola' : 'Close Queue';
+        ctaBtn.onclick = () => {
+          updatesDrawerMode = 'selection';
+          updatesDrawerLiveState = [];
+          renderUpdatesSelectionDrawer();
+        };
+      }
+    }
+
+    drawer.classList.remove('hidden');
+    return;
+  }
+
+  // SELECTION MODE
+  const selected = allPackages.filter(pkg => selectedPackageIds.has(pkg.id) && !isPinnedPackage(pkg) && !isSystemPackage(pkg));
+  if (selected.length === 0 || currentTab === 'pinned') {
+    drawer.classList.add('hidden');
+    return;
+  }
+
+  if (titleEl) titleEl.textContent = isEs ? 'Cola de actualización' : 'Update Queue';
+  if (countEl) countEl.textContent = String(selected.length);
+  if (clearBtn) {
+    clearBtn.disabled = false;
+    clearBtn.textContent = isEs ? 'Limpiar' : 'Clear';
+    clearBtn.onclick = () => {
+      selectedPackageIds.clear();
+      document.querySelectorAll('.pkg-checkbox').forEach(chk => {
+        chk.checked = false;
+        const row = chk.closest('tr');
+        if (row) row.classList.remove('selected');
+      });
+      syncHeaderCheckbox();
+      updateStats();
+    };
+  }
+
+  let totalMb = 0;
+  let hasAnySize = false;
+  listEl.innerHTML = '';
+
+  selected.forEach(pkg => {
+    const mb = parseFloat(pkg.sizeMb);
+    if (!isNaN(mb) && mb > 0) {
+      totalMb += mb;
+      hasAnySize = true;
+    }
+
+    const item = document.createElement('div');
+    item.className = 'selection-queue-item';
+    const metaText = pkg.available
+      ? `${pkg.version || '—'} → ${pkg.available}${(!isNaN(mb) && mb > 0) ? ` · ${mb >= 1024 ? (mb / 1024).toFixed(2) + ' GB' : mb.toFixed(1) + ' MB'}` : ''}`
+      : (pkg.id || '');
+
+    item.innerHTML = `
+      <div class="selection-queue-item-icon">${renderAppIcon(pkg)}</div>
+      <div class="selection-queue-item-info">
+        <div class="selection-queue-item-name" title="${sanitize(pkg.name)}">${sanitize(pkg.name)}</div>
+        <div class="selection-queue-item-meta">${sanitize(metaText)}</div>
+      </div>
+      <button type="button" class="selection-queue-item-remove" title="${isEs ? 'Quitar de la cola' : 'Remove from queue'}" aria-label="Remove">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    `;
+
+    item.querySelector('.selection-queue-item-remove').addEventListener('click', () => {
+      selectedPackageIds.delete(pkg.id);
+      const rowChk = document.querySelector(`.pkg-checkbox[data-id="${CSS.escape(pkg.id)}"]`);
+      if (rowChk) {
+        rowChk.checked = false;
+        const row = rowChk.closest('tr');
+        if (row) row.classList.remove('selected');
+      }
+      syncHeaderCheckbox();
+      updateStats();
+    });
+
+    listEl.appendChild(item);
+  });
+
+  if (sizeLabelEl) sizeLabelEl.textContent = isEs ? 'Tamaño estimado' : 'Estimated size';
+  if (totalSizeEl) {
+    totalSizeEl.textContent = hasAnySize
+      ? (totalMb >= 1024 ? `${(totalMb / 1024).toFixed(2)} GB` : `${totalMb.toFixed(1)} MB`)
+      : `${selected.length} apps`;
+  }
+  if (ctaLabel) ctaLabel.textContent = isEs ? `Actualizar (${selected.length})` : `Update Selected (${selected.length})`;
+  if (ctaBtn) {
+    const ctaSvg = ctaBtn.querySelector('svg');
+    if (ctaSvg) ctaSvg.style.display = '';
+    ctaBtn.className = 'btn btn-accent selection-drawer-cta';
+    ctaBtn.disabled = isUpdating;
+    ctaBtn.onclick = () => handleUpdateSelected();
+  }
+
+  drawer.classList.remove('hidden');
 }
 
 // ─── UI State Helpers ──────────────────────────────────────────────────────────
@@ -2502,6 +3348,7 @@ function setStatusBar(title, subtitle = '', pct = null, status = 'idle') {
 }
 
 function resetStatusBar(message, sub) {
+  if (isUpdating) return;
   const readyText = window.i18n ? window.i18n.t('status_ready') : 'Ready';
   const prepText = window.i18n ? window.i18n.t('status_prepared') : 'System prepared';
   setStatusBar(message || readyText, sub || prepText, null, 'idle');
@@ -2842,8 +3689,57 @@ function renderAppIcon(item) {
     return `<img class="app-icon-img" src="logo.png" alt="Wingetix" loading="lazy" />`;
   }
 
-  if (item && item.iconBase64 && item.iconBase64.length > 50 && /^[A-Za-z0-9+/=\s]+$/.test(item.iconBase64)) {
-    return `<img class="app-icon-img" src="data:image/png;base64,${item.iconBase64.replace(/\s+/g, '')}" alt="" loading="lazy" />`;
+  if (item && item.iconBase64 && item.iconBase64.length > 50) {
+    const cleanIcon = item.iconBase64.replace(/\s+/g, '');
+    if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(cleanIcon)) {
+      return `<img class="app-icon-img" src="${cleanIcon}" alt="" loading="lazy" />`;
+    }
+    if (/^[A-Za-z0-9+/=]+$/.test(cleanIcon)) {
+      return `<img class="app-icon-img" src="data:image/png;base64,${cleanIcon}" alt="" loading="lazy" />`;
+    }
+  }
+
+  // Ecosystem brand icons for Developer Providers & GitHub Releases (when no EXE icon exists)
+  const srcLower = String((item && item.source) || '').toLowerCase();
+  if (srcLower === 'pip' || srcLower === 'pipx' || id.startsWith('pip:') || id.startsWith('pipx:')) {
+    return `<div class="app-icon-badge badge-provider-pip" title="${sanitize(item ? (item.name || item.id) : 'Python pip')}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+        <path d="M11.9 2C7.4 2 7.7 3.9 7.7 3.9v2h4.4v.6H5.9S3 6.2 3 10.6c0 4.4 2.5 4.2 2.5 4.2H7v-2s-.1-2.5 2.5-2.5h4.3s2.4.1 2.4-2.3V4.3S16.5 2 11.9 2zm-2.3 1.4a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6z" fill="#38bdf8"/>
+        <path d="M12.1 22c4.5 0 4.2-1.9 4.2-1.9v-2h-4.4v-.6h6.2s2.9.3 2.9-4.1c0-4.4-2.5-4.2-2.5-4.2H17v2s.1 2.5-2.5 2.5h-4.3S7.8 13.6 7.8 16v3.7S7.5 22 12.1 22zm2.3-1.4a.8.8 0 1 1 0-1.6.8.8 0 0 1 0 1.6z" fill="#fbbf24"/>
+      </svg>
+    </div>`;
+  }
+  if (srcLower === 'psgallery' || id.startsWith('psgallery:')) {
+    return `<div class="app-icon-badge badge-provider-ps" title="${sanitize(item ? (item.name || item.id) : 'PowerShell Gallery')}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="5 8 11 12 5 16"></polyline>
+        <line x1="12" y1="16" x2="19" y2="16"></line>
+      </svg>
+    </div>`;
+  }
+  if (srcLower === 'choco' || id.startsWith('choco:')) {
+    return `<div class="app-icon-badge badge-provider-choco" title="${sanitize(item ? (item.name || item.id) : 'Chocolatey')}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+        <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+        <line x1="12" y1="22.08" x2="12" y2="12"/>
+      </svg>
+    </div>`;
+  }
+  if (srcLower === 'scoop' || id.startsWith('scoop:')) {
+    return `<div class="app-icon-badge badge-provider-scoop" title="${sanitize(item ? (item.name || item.id) : 'Scoop')}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 10h14l-1.5 9a2 2 0 0 1-2 1.7h-7a2 2 0 0 1-2-1.7L5 10z"/>
+        <path d="M7 10a5 5 0 0 1 10 0"/>
+      </svg>
+    </div>`;
+  }
+  if (srcLower === 'github' || id.startsWith('github:')) {
+    return `<div class="app-icon-badge badge-provider-github" title="${sanitize(item ? (item.name || item.id) : 'GitHub Releases')}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+        <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
+      </svg>
+    </div>`;
   }
 
   // Microsoft / Windows runtime / C++
@@ -2974,6 +3870,7 @@ function showConfirmationModal(message, onConfirm, countdownSeconds = 0, confirm
 }
 
 let gpuDataLoaded = false;
+let gpuDetectInProgress = false;
 let currentGpuData = null;
 let currentSelectedGpuIndex = -1;
 
@@ -3026,8 +3923,12 @@ function bindNavigation() {
     if (target === 'uninstaller' && allInstalledApps.length === 0) {
       handleScanInstalled();
     }
-    if (target === 'gpu' && !gpuDataLoaded) {
-      handleDetectGpu();
+    if (target === 'gpu') {
+      if (gpuDataLoaded && currentGpuData) {
+        renderGpuInfo(currentGpuData);
+      } else if (!gpuDetectInProgress) {
+        handleDetectGpu();
+      }
     }
     if (target === 'restore' && !restoreDataLoaded) {
       handleLoadRestorePoints(false);
@@ -3420,6 +4321,107 @@ function updateInstalledSelectionStats() {
       chkAllInstalledHeader.indeterminate = selectedActive > 0 && selectedActive < activeApps.length;
     }
   }
+  renderUninstallerSelectionDrawer();
+}
+
+function renderUninstallerSelectionDrawer() {
+  const drawer = document.getElementById('uninstaller-selection-drawer');
+  const listEl = document.getElementById('uninstaller-selection-list');
+  if (!drawer || !listEl) return;
+
+  const selected = getSelectedInstalledApps();
+  if (selected.length === 0) {
+    drawer.classList.add('hidden');
+    return;
+  }
+
+  const isEs = window.i18n?.currentLang === 'es';
+  const titleEl = document.getElementById('uninstaller-drawer-title');
+  const countEl = document.getElementById('uninstaller-drawer-count');
+  const clearBtn = document.getElementById('btn-clear-uninstaller-queue');
+  const sizeLabelEl = document.getElementById('uninstaller-drawer-size-label');
+  const totalSizeEl = document.getElementById('uninstaller-drawer-total-size');
+  const ctaBtn = document.getElementById('btn-drawer-uninstall-selected');
+  const ctaLabel = document.getElementById('uninstaller-drawer-cta-label');
+
+  if (titleEl) titleEl.textContent = isEs ? 'Cola de desinstalación' : 'Uninstall Queue';
+  if (countEl) countEl.textContent = String(selected.length);
+  if (clearBtn) {
+    clearBtn.textContent = isEs ? 'Limpiar' : 'Clear';
+    clearBtn.onclick = () => {
+      selectedInstalledAppIds.clear();
+      document.querySelectorAll('.installed-pkg-checkbox').forEach(chk => {
+        chk.checked = false;
+        const row = chk.closest('tr');
+        if (row) row.classList.remove('selected');
+      });
+      updateInstalledSelectionStats();
+    };
+  }
+
+  let totalKb = 0;
+  let hasSize = false;
+  listEl.innerHTML = '';
+
+  selected.forEach(app => {
+    const kb = Number(app.sizeKb || app.estimatedSizeKb || 0);
+    if (kb > 0) {
+      totalKb += kb;
+      hasSize = true;
+    }
+
+    const item = document.createElement('div');
+    item.className = 'selection-queue-item';
+    const metaParts = [];
+    if (app.version) metaParts.push(app.version);
+    if (kb > 0) {
+      const mb = kb / 1024;
+      metaParts.push(mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`);
+    } else if (app.publisher) {
+      metaParts.push(app.publisher);
+    }
+
+    item.innerHTML = `
+      <div class="selection-queue-item-icon">${renderAppIcon(app)}</div>
+      <div class="selection-queue-item-info">
+        <div class="selection-queue-item-name" title="${sanitize(app.name)}">${sanitize(app.name)}</div>
+        <div class="selection-queue-item-meta">${sanitize(metaParts.join(' · ') || '—')}</div>
+      </div>
+      <button type="button" class="selection-queue-item-remove" title="${isEs ? 'Quitar de la cola' : 'Remove from queue'}" aria-label="Remove">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    `;
+
+    item.querySelector('.selection-queue-item-remove').addEventListener('click', () => {
+      selectedInstalledAppIds.delete(app.id);
+      const rowChk = document.querySelector(`.installed-pkg-checkbox[data-id="${CSS.escape(app.id)}"]`);
+      if (rowChk) {
+        rowChk.checked = false;
+        const row = rowChk.closest('tr');
+        if (row) row.classList.remove('selected');
+      }
+      updateInstalledSelectionStats();
+    });
+
+    listEl.appendChild(item);
+  });
+
+  if (sizeLabelEl) sizeLabelEl.textContent = hasSize ? (isEs ? 'Espacio a liberar' : 'Space to free') : (isEs ? 'Apps marcadas' : 'Selected apps');
+  if (totalSizeEl) {
+    if (hasSize) {
+      const totalMb = totalKb / 1024;
+      totalSizeEl.textContent = totalMb >= 1024 ? `${(totalMb / 1024).toFixed(2)} GB` : `${totalMb.toFixed(1)} MB`;
+    } else {
+      totalSizeEl.textContent = String(selected.length);
+    }
+  }
+  if (ctaLabel) ctaLabel.textContent = isEs ? `Desinstalar (${selected.length})` : `Uninstall Selected (${selected.length})`;
+  if (ctaBtn) {
+    ctaBtn.disabled = isUpdating;
+    ctaBtn.onclick = () => handleUninstallSelected();
+  }
+
+  drawer.classList.remove('hidden');
 }
 
 function setAllInstalledCheckboxes(checked) {
@@ -3572,6 +4574,11 @@ function renderInstalledAppsTable(apps) {
     const sizeBadgeHtml = formatSizeBadge(app.sizeMb);
 
     const iconHtml = renderAppIcon(app);
+    const sourceBadgeHtml = app.sourceType === 'msstore'
+      ? `<span class="source-origin-badge source-origin-msstore" title="Microsoft Store / MSIX">MS Store</span>`
+      : (app.sourceType === 'portable'
+          ? `<span class="source-origin-badge source-origin-portable" title="WinGet Portable">Portable</span>`
+          : '');
 
     tr.innerHTML = `
       <td class="col-check">
@@ -3585,7 +4592,7 @@ function renderInstalledAppsTable(apps) {
         <div class="app-info-cell">
           ${iconHtml}
           <div class="app-name-details">
-            <div class="app-name">${sanitize(app.name)}${isPinnedPackage(app) ? `<span class="badge-pinned-tag" title="${T('badge_pinned_installed_tooltip')}">${T('badge_pinned_installed')}</span>` : ''}</div>
+            <div class="app-name">${sanitize(app.name)}${sourceBadgeHtml}${isPinnedPackage(app) ? `<span class="badge-pinned-tag" title="${T('badge_pinned_installed_tooltip')}">${T('badge_pinned_installed')}</span>` : ''}</div>
           </div>
         </div>
       </td>
@@ -3990,13 +4997,24 @@ function updateGlobalGpuDriverAlert() {
 
 async function checkBackgroundGpuDriverStatus() {
   if (!window.electronAPI?.getGpuInfo || !window.electronAPI?.checkGpuDriverUpdates) return;
+  if (gpuDetectInProgress) return;
   try {
     if (!currentGpuData) {
-      const gpuRes = await window.electronAPI.getGpuInfo();
-      if (gpuRes?.success && gpuRes.data) {
-        currentGpuData = gpuRes.data;
-        gpuDataLoaded = true;
+      gpuDetectInProgress = true;
+      try {
+        const gpuRes = await window.electronAPI.getGpuInfo();
+        if (gpuRes?.success && gpuRes.data) {
+          currentGpuData = gpuRes.data;
+          gpuDataLoaded = true;
+          if (currentMainView === 'gpu') {
+            renderGpuInfo(currentGpuData);
+          }
+        }
+      } finally {
+        gpuDetectInProgress = false;
       }
+    } else if (currentMainView === 'gpu') {
+      renderGpuInfo(currentGpuData);
     }
     if (currentGpuData?.GPUs?.length) {
       const drvRes = await window.electronAPI.checkGpuDriverUpdates({
@@ -4055,7 +5073,8 @@ async function handleCheckGpuUpdatesOnline() {
 }
 
 async function handleDetectGpu(opts = {}) {
-  if (isUpdating || isDownloadingGpuDriver) return;
+  if (isUpdating || isDownloadingGpuDriver || gpuDetectInProgress) return;
+  gpuDetectInProgress = true;
 
   const btnRefresh = document.getElementById('btn-refresh-gpu');
   if (btnRefresh) btnRefresh.disabled = true;
@@ -4079,6 +5098,7 @@ async function handleDetectGpu(opts = {}) {
 
     gpuDataLoaded = true;
     currentGpuData = res.data;
+    renderGpuInfo(currentGpuData);
 
     if (window.electronAPI?.checkGpuDriverUpdates && Array.isArray(currentGpuData.GPUs)) {
       const drvRes = await window.electronAPI.checkGpuDriverUpdates({
@@ -4088,10 +5108,10 @@ async function handleDetectGpu(opts = {}) {
       if (drvRes?.success && drvRes.updatesByGpu) {
         gpuDriverUpdatesByGpu = { ...gpuDriverUpdatesByGpu, ...drvRes.updatesByGpu };
         updateGlobalGpuDriverAlert();
+        renderGpuInfo(currentGpuData);
       }
     }
 
-    renderGpuInfo(currentGpuData);
     setStatusBar(
       isEs ? 'GPU analizada con éxito' : 'GPU analyzed successfully',
       isEs ? 'Telemetría y estado de controladores actualizados' : 'Hardware telemetry and driver status updated',
@@ -4104,6 +5124,7 @@ async function handleDetectGpu(opts = {}) {
     setStatusBar(isEs ? 'Error al detectar GPU' : 'GPU detection error', err.message, 0, 'error');
     showToast(isEs ? 'Error al detectar la tarjeta gráfica.' : 'Failed to detect graphics adapter.', 'error');
   } finally {
+    gpuDetectInProgress = false;
     if (btnRefresh) btnRefresh.disabled = false;
   }
 }
@@ -4465,14 +5486,19 @@ function renderGpuDetailsDashboard(primaryGpu, isNvidia, isAmd, isIntel, status,
   if (metricDisplayRes) metricDisplayRes.textContent = `${resX} × ${resY}`;
   if (metricDisplayHz) metricDisplayHz.textContent = hz;
 
-  // Metric 6: CPL Tile
+  // Metric 6: Quick Control Panel button
   const metricCplName = document.getElementById('metric-cpl-name');
   const metricCplSub = document.getElementById('metric-cpl-sub');
   const btnQuickOpenCpl = document.getElementById('btn-quick-open-cpl');
+  const btnQuickOpenCplLabel = document.getElementById('btn-quick-open-cpl-label');
   if (metricCplName) metricCplName.textContent = cplName;
   if (metricCplSub) metricCplSub.textContent = cplSub;
   if (btnQuickOpenCpl) {
-    btnQuickOpenCpl.textContent = isEs ? 'Abrir' : 'Open';
+    if (btnQuickOpenCplLabel) {
+      btnQuickOpenCplLabel.textContent = isEs ? `Abrir ${cplName}` : `Open ${cplName}`;
+    } else {
+      btnQuickOpenCpl.textContent = isEs ? `Abrir ${cplName}` : `Open ${cplName}`;
+    }
     btnQuickOpenCpl.onclick = () => handleLaunchGpuApp(cplAppId, cplName);
   }
 
@@ -5869,9 +6895,6 @@ function renderCleanerCards(categories) {
     card.innerHTML = `
       <div class="cleaner-card-header">
         <input type="checkbox" id="chk-cleaner-${cat.id}" class="cleaner-checkbox" ${isChecked ? 'checked' : ''} aria-label="${title}">
-        <div class="cleaner-card-icon-box">
-          ${iconSvg}
-        </div>
         <div class="cleaner-card-header-titles">
           <h4 class="cleaner-card-title">${title}</h4>
           <p class="cleaner-card-desc">${desc}</p>

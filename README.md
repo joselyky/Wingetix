@@ -291,6 +291,7 @@ This project's source code is licensed under the **GNU General Public License v3
 
 - **Open Source Copyleft (`GPLv3`):** You are free to inspect, run, study, and contribute to the code. Any derivative work must remain open source under the same **GNU GPLv3** license and **preserve prominent attribution** to original author **Jose Antonio Baeza Pineda (`@joselyky`)** ([LICENSE](LICENSE)).
 - **Trademark & Anti-Clone Protection (`GPLv3 Section 7`):** Pursuant to Section 7(b)–(e) of the GPLv3, no license is granted to use the **"Wingetix"** name, official logos/icons, `com.wingetix.app` identifier, or `wingetix.com` brand identity in unofficial builds, clones, or third-party redistributions. Any redistributed fork must be distinctly rebranded and clearly marked as unofficial. See [TRADEMARK.md](TRADEMARK.md) for complete terms.
+- **Non-Affiliation Notice:** Wingetix is an independent open-source project and is **not affiliated with, endorsed by, or sponsored by Microsoft Corporation**. Windows and WinGet are registered trademarks of Microsoft Corporation.
 
 <div align="center">
   <sub>Developed by <b><a href="https://github.com/joselyky">Jose Antonio Baeza Pineda (@joselyky)</a></b></sub>

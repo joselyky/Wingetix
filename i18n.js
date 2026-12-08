@@ -15,7 +15,7 @@ const translations = {
     menu_lang_en_sub: "Default",
     menu_lang_es_sub: "Spanish",
     check_app_update_title: "Check for new Wingetix version on GitHub",
-    titlebar_version_tooltip: "Installed version: v1.2.1. Click to check for updates on GitHub",
+    titlebar_version_tooltip: "Installed version: v1.3.0. Click to check for updates on GitHub",
     titlebar_min: "Minimize",
     titlebar_max: "Maximize",
     titlebar_close: "Close",
@@ -547,7 +547,7 @@ const translations = {
 
     // Self-Contained Portable Configuration Mode (6)
     sys_mode: "Mode",
-    sys_mode_portable: "Portable (.\\data)",
+    sys_mode_portable: "Portable",
     sys_mode_installed: "Installed",
     sys_mode_portable_tooltip: "Self-Contained Portable Mode active: settings, packs & backups stored in .\\data\\ (Click to open folder)",
     sys_mode_installed_tooltip: "Standard installed mode: settings stored in %APPDATA%\\Wingetix (Click to open folder)",
@@ -578,7 +578,7 @@ const translations = {
     toast_shield_added: "Added '{item}' to Platform Shield Whitelist.",
     toast_shield_removed: "Removed '{item}' from Platform Shield Whitelist.",
 
-    // v1.2.1 Dynamic Runtime Localization, GPU Official Updater & Recycle Bin Safety
+    // v1.3.0 Dynamic Runtime Localization, GPU Official Updater & Recycle Bin Safety
     publisher_unknown: "Unknown",
     publisher_tooltip: "Publisher / Developer",
     btn_view_gpu_driver_update: "View & Install",
@@ -715,7 +715,7 @@ const translations = {
     menu_lang_en_sub: "Inglés (Predeterminado)",
     menu_lang_es_sub: "Español",
     check_app_update_title: "Comprobar si hay una nueva versión de Wingetix en tu repositorio",
-    titlebar_version_tooltip: "Versión instalada: v1.2.1. Clic para comprobar si hay actualizaciones en GitHub",
+    titlebar_version_tooltip: "Versión instalada: v1.3.0. Clic para comprobar si hay actualizaciones en GitHub",
     titlebar_min: "Minimizar",
     titlebar_max: "Maximizar",
     titlebar_close: "Cerrar",
@@ -1247,7 +1247,7 @@ const translations = {
 
     // Modo Portable Autocontenido (6)
     sys_mode: "Modo",
-    sys_mode_portable: "Portable (.\\data)",
+    sys_mode_portable: "Portable",
     sys_mode_installed: "Instalado",
     sys_mode_portable_tooltip: "Modo Portable Autocontenido activo: configuración, packs y respaldos en .\\data\\ (Clic para abrir carpeta)",
     sys_mode_installed_tooltip: "Modo instalado estándar: configuración en %APPDATA%\\Wingetix (Clic para abrir carpeta)",
@@ -1278,7 +1278,7 @@ const translations = {
     toast_shield_added: "Se añadió '{item}' a la Lista Blanca de Platform Shield.",
     toast_shield_removed: "Se eliminó '{item}' de la Lista Blanca de Platform Shield.",
 
-    // v1.2.1 Localización Dinámica en Vivo, Drivers GPU Oficiales y Papelera Segura
+    // v1.3.0 Localización Dinámica en Vivo, Drivers GPU Oficiales y Papelera Segura
     publisher_unknown: "Desconocido",
     publisher_tooltip: "Creador / Editor",
     btn_view_gpu_driver_update: "Ver e Instalar",
