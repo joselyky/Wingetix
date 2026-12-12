@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="161" height="28" viewBox="0 0 161 28" role="img" aria-label="GNU GPLv3 License">
+  
+  <rect x="0.75" y="0.75" width="159.5" height="26.5" rx="14" fill="#0d1117" stroke="#30363d" stroke-opacity="1" stroke-width="1.1"/>
+  <g transform="translate(13, 7)"><g fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 1.5v11"/><path d="M2 4h10"/><path d="M2.2 4L0.8 8h2.8L2.2 4z"/><path d="M11.8 4l-1.4 4h2.8l-1.4-4z"/><line x1="4.5" y1="12.5" x2="9.5" y2="12.5"/></g></g>
+  <text x="33" y="18" textLength="115" lengthAdjust="spacing" fill="#c9d1d9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">GNU GPLv3 License</text>
+</svg>

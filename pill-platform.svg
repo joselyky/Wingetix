@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="169" height="28" viewBox="0 0 169 28" role="img" aria-label="Windows 10 &amp; 11 (x64)">
+  
+  <rect x="0.75" y="0.75" width="167.5" height="26.5" rx="14" fill="#0d1117" stroke="#30363d" stroke-opacity="1" stroke-width="1.1"/>
+  <g transform="translate(13, 7)"><g fill="#38bdf8"><rect x="1" y="1" width="5.4" height="5.4" rx="0.8"/><rect x="7.6" y="1" width="5.4" height="5.4" rx="0.8"/><rect x="1" y="7.6" width="5.4" height="5.4" rx="0.8"/><rect x="7.6" y="7.6" width="5.4" height="5.4" rx="0.8"/></g></g>
+  <text x="33" y="18" textLength="123" lengthAdjust="spacing" fill="#c9d1d9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">Windows 10 &amp; 11 (x64)</text>
+</svg>
