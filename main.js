@@ -145,6 +145,7 @@ const DEFAULT_APP_SETTINGS = {
   defaultSortPackages: 'name-asc',
   defaultSortInstalled: 'name-asc',
   createRestorePointBeforeUninstall: false,
+  alwaysRunAsAdmin: false,
   platformShieldWhitelist: [],
   devProviders: {
     powershell: false,
@@ -561,16 +562,152 @@ function handleSelfUninstall() {
   app.quit();
 }
 
-app.whenReady().then(() => {
+// ─── Issue #10: Administrator (UAC) Elevation & Auto-Resume Batch Queue ──────
+function detectAdminPrivileges() {
+  if (process.platform !== 'win32') return false;
+  try {
+    execFileSync('net.exe', ['session'], {
+      stdio: 'ignore',
+      windowsHide: true,
+      timeout: 3000
+    });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+const isAdminProcess = detectAdminPrivileges();
+const pendingElevatedQueuePath = path.join(activeDataDir, 'pending_elevated_queue.json');
+
+function relaunchElevated(extraArgs = []) {
+  return new Promise((resolve) => {
+    const portableOuter = process.env.PORTABLE_EXECUTABLE_FILE;
+    let targetExe = process.execPath;
+    let launchArgs = [...extraArgs];
+    let workDir = path.dirname(targetExe);
+
+    if (portableOuter && fs.existsSync(portableOuter)) {
+      targetExe = portableOuter;
+      workDir = path.dirname(portableOuter);
+    } else if (!app.isPackaged) {
+      const appDir = app.getAppPath();
+      launchArgs = [appDir, ...extraArgs];
+      workDir = appDir;
+    }
+
+    const escPs = (s) => `'${String(s).replace(/'/g, "''")}'`;
+    const quoteWinArg = (s) => {
+      const str = String(s);
+      return /\s/.test(str) ? `"${str.replace(/"/g, '\\"')}"` : str;
+    };
+    const argLine = launchArgs.map(quoteWinArg).join(' ');
+    const argExpr = argLine ? ` -ArgumentList ${escPs(argLine)}` : '';
+    const cwdExpr = ` -WorkingDirectory ${escPs(workDir)}`;
+    const psCmd = `try { Start-Process -FilePath ${escPs(targetExe)}${argExpr}${cwdExpr} -Verb RunAs -ErrorAction Stop; exit 0 } catch { exit 1 }`;
+
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+
+    const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psCmd], {
+      windowsHide: true,
+      env
+    });
+
+    proc.on('close', (code) => {
+      resolve({ success: code === 0, cancelled: code !== 0 });
+    });
+    proc.on('error', (err) => {
+      resolve({ success: false, error: err.message });
+    });
+  });
+}
+
+ipcMain.handle('app:get-elevation-status', async () => {
+  const cfg = loadAppSettings();
+  return {
+    isAdmin: isAdminProcess,
+    alwaysRunAsAdmin: !!cfg.alwaysRunAsAdmin
+  };
+});
+
+ipcMain.handle('app:relaunch-elevated', async (_e, payload = {}) => {
+  if (payload && typeof payload.alwaysRunAsAdmin === 'boolean') {
+    saveAppSettings({ alwaysRunAsAdmin: payload.alwaysRunAsAdmin });
+  }
+
+  const pendingPkgs = Array.isArray(payload?.pendingPackages) ? payload.pendingPackages : [];
+  if (pendingPkgs.length > 0) {
+    try {
+      fs.mkdirSync(path.dirname(pendingElevatedQueuePath), { recursive: true });
+      fs.writeFileSync(pendingElevatedQueuePath, JSON.stringify({
+        createdAt: Date.now(),
+        packages: pendingPkgs
+      }, null, 2), 'utf8');
+    } catch (err) {
+      console.warn('[relaunch-elevated] Could not persist pending queue:', err.message);
+    }
+  }
+
+  if (isAdminProcess) {
+    return { success: true, alreadyAdmin: true };
+  }
+
+  const res = await relaunchElevated(['--elevated-resume']);
+  if (res.success) {
+    setTimeout(() => app.exit(0), 180);
+    return { success: true, relaunching: true };
+  } else {
+    // Clean up saved queue if user cancelled UAC
+    try {
+      if (fs.existsSync(pendingElevatedQueuePath)) fs.unlinkSync(pendingElevatedQueuePath);
+    } catch (_) {}
+    return { success: false, cancelled: !!res.cancelled, error: res.error || '' };
+  }
+});
+
+ipcMain.handle('app:consume-pending-elevated-queue', async () => {
+  try {
+    if (!fs.existsSync(pendingElevatedQueuePath)) return { packages: [] };
+    const raw = fs.readFileSync(pendingElevatedQueuePath, 'utf8');
+    try { fs.unlinkSync(pendingElevatedQueuePath); } catch (_) {}
+    const parsed = JSON.parse(raw);
+    const ageMs = Date.now() - (Number(parsed?.createdAt) || 0);
+    if (ageMs > 5 * 60 * 1000 || !Array.isArray(parsed?.packages)) {
+      return { packages: [] };
+    }
+    return { packages: parsed.packages, isAdmin: isAdminProcess };
+  } catch (_) {
+    return { packages: [] };
+  }
+});
+
+app.whenReady().then(async () => {
   if (process.argv.includes('--uninstall')) {
     handleSelfUninstall();
     return;
   }
   if (isInstallerMode) {
     createInstallerWindow();
-  } else {
-    createWindow();
+    return;
   }
+
+  // Opt-in: Always launch Wingetix elevated as Administrator (Issue #10)
+  const appCfg = loadAppSettings();
+  if (
+    appCfg.alwaysRunAsAdmin &&
+    !isAdminProcess &&
+    !process.argv.includes('--no-elevate') &&
+    !process.argv.includes('--from-auto-elevate')
+  ) {
+    const elevRes = await relaunchElevated(['--from-auto-elevate']);
+    if (elevRes.success) {
+      app.exit(0);
+      return;
+    }
+  }
+
+  createWindow();
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
@@ -1966,7 +2103,12 @@ ipcMain.handle('winget:list-upgrades', async () => {
           }
         } catch (_) {}
 
-        resolve({ success: true, packages, raw, stderr, code });
+        // Smart Self-Updating App Loop Guard: hide packages whose exact old->available
+        // version pair was already upgraded successfully by Wingetix (e.g., Epic Games Launcher)
+        // until a genuinely newer available version is released.
+        const filteredPackages = filterLoopingUpgrades(packages);
+
+        resolve({ success: true, packages: filteredPackages, raw, stderr, code });
       } catch (err) {
         resolve({ success: false, error: err.message, raw, stderr, code });
       }
@@ -3067,8 +3209,14 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
       let stripVenv = false;
 
       if (providerKey === 'pip') {
-        cmd = findCliOnPath('pip') || findCliOnPath('pip3') || 'pip';
-        args = ['install', '--upgrade', '--disable-pip-version-check', targetName];
+        const pyExe = findCliOnPath('python') || findCliOnPath('python3');
+        if (pyExe) {
+          cmd = pyExe;
+          args = ['-m', 'pip', 'install', '--upgrade', '--disable-pip-version-check', targetName];
+        } else {
+          cmd = findCliOnPath('pip') || findCliOnPath('pip3') || 'pip';
+          args = ['install', '--upgrade', '--disable-pip-version-check', targetName];
+        }
         stripVenv = true;
       } else if (providerKey === 'pipx') {
         cmd = findCliOnPath('pipx') || 'pipx';
@@ -3410,6 +3558,7 @@ ipcMain.on('winget:upgrade-packages', (event, packages) => {
       const finalMB = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(1) : (tracker ? (tracker.getMaxBytes() / (1024*1024)).toFixed(1) : '—');
 
       if (ok) {
+        recordCompletedUpgrade(pkgId, pkg.version, pkg.available);
         const msg = (unsignedCode === 3010 || unsignedCode === 1641)
           ? tMain('log_pkg_updated_reboot', { id: pkgId })
           : tMain('log_pkg_updated_ok', { id: pkgId });
@@ -3753,6 +3902,7 @@ ipcMain.handle('system:info', async () => {
     platform:     os.platform(),
     release:      os.release(),
     arch:         os.arch(),
+    isAdmin:      isAdminProcess,
     uptime:       os.uptime(),
     totalMemory:  os.totalmem(),
     freeMemory:   os.freemem(),
@@ -6120,6 +6270,47 @@ public class SrRemover {
   runElevatedPsScript(psElevated).then(resolve);
 }
 
+function runElevatedRestoreDeleteBatch(sequenceNumbers, resolve) {
+  const seqs = Array.isArray(sequenceNumbers)
+    ? [...new Set(sequenceNumbers.map(n => parseInt(n, 10)).filter(n => !isNaN(n) && n > 0))]
+    : [];
+  if (seqs.length === 0) {
+    return resolve({ success: false, error: 'No valid restore point sequence numbers provided.' });
+  }
+
+  const seqArrayLiteral = seqs.join(', ');
+  const psElevated = `
+$ErrorActionPreference = 'SilentlyContinue'
+try {
+  $code = @'
+using System;
+using System.Runtime.InteropServices;
+public class SrRemoverBatch {
+    [DllImport("srclient.dll", SetLastError = true)]
+    public static extern int SRRemoveRestorePoint(int sequenceNumber);
+}
+'@
+  if (-not ([System.Management.Automation.PSTypeName]'SrRemoverBatch').Type) {
+    Add-Type -TypeDefinition $code -Language CSharp
+  }
+
+  $targets = @(${seqArrayLiteral})
+  $deleted = 0
+  $failed = 0
+  foreach ($s in $targets) {
+    $ret = [SrRemoverBatch]::SRRemoveRestorePoint([int]$s)
+    if ($ret -eq 0) { $deleted++ } else { $failed++ }
+  }
+  $json = @{ success = ($deleted -gt 0); deleted = $deleted; failed = $failed; total = $targets.Count } | ConvertTo-Json -Compress
+  [System.IO.File]::WriteAllText('__OUT_JSON__', $json, [System.Text.Encoding]::UTF8)
+} catch {
+  $json = @{ success = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress
+  [System.IO.File]::WriteAllText('__OUT_JSON__', $json, [System.Text.Encoding]::UTF8)
+}
+`;
+  runElevatedPsScript(psElevated).then(resolve);
+}
+
 function runElevatedRestoreDeleteAll(resolve) {
   const psElevated = `
 $ErrorActionPreference = 'SilentlyContinue'
@@ -6177,6 +6368,12 @@ try {
 ipcMain.handle('restore:delete', async (_event, sequenceNumber) => {
   return new Promise((resolve) => {
     runElevatedRestoreDelete(sequenceNumber, resolve);
+  });
+});
+
+ipcMain.handle('restore:delete-batch', async (_event, sequenceNumbers) => {
+  return new Promise((resolve) => {
+    runElevatedRestoreDeleteBatch(sequenceNumbers, resolve);
   });
 });
 
@@ -6700,6 +6897,50 @@ const CLEANER_CATEGORIES_DEF = [
     paths: () => [
       path.join(process.env.SystemRoot || 'C:\\Windows', 'Temp')
     ]
+  },
+  {
+    id: 'dx-shader-cache',
+    nameKey: 'cleaner_cat_dx_title',
+    descKey: 'cleaner_cat_dx_desc',
+    icon: 'zap',
+    riskLevel: 'safe',
+    paths: () => [
+      path.join(process.env.LOCALAPPDATA || '', 'D3DSCache'),
+      path.join(process.env.LOCALAPPDATA || '', 'NVIDIA', 'DXCache'),
+      path.join(process.env.LOCALAPPDATA || '', 'AMD', 'DxCache'),
+      path.join(process.env.LOCALAPPDATA || '', 'Intel', 'ShaderCache')
+    ]
+  },
+  {
+    id: 'windows-update-cache',
+    nameKey: 'cleaner_cat_winupdate_title',
+    descKey: 'cleaner_cat_winupdate_desc',
+    icon: 'download',
+    riskLevel: 'safe',
+    paths: () => [
+      path.join(process.env.SystemRoot || 'C:\\Windows', 'SoftwareDistribution', 'Download')
+    ]
+  },
+  {
+    id: 'pip-cache',
+    nameKey: 'cleaner_cat_pip_title',
+    descKey: 'cleaner_cat_pip_desc',
+    icon: 'package',
+    riskLevel: 'safe',
+    paths: () => [
+      path.join(process.env.LOCALAPPDATA || '', 'pip', 'cache')
+    ]
+  },
+  {
+    id: 'npm-cache',
+    nameKey: 'cleaner_cat_npm_title',
+    descKey: 'cleaner_cat_npm_desc',
+    icon: 'package',
+    riskLevel: 'safe',
+    paths: () => [
+      path.join(process.env.LOCALAPPDATA || '', 'npm-cache'),
+      path.join(process.env.APPDATA || '', 'npm-cache')
+    ]
   }
 ];
 
@@ -6868,6 +7109,15 @@ ipcMain.handle('cleaner:clean', async (event, categoryIds) => {
 
     lastScanResults = null;
 
+    if (deletedCount > 0) {
+      appendActivityLog({
+        action: 'cleaner',
+        target: `Storage Cleaner (${selectedCategories.length} categories)`,
+        details: `Freed ${formatCleanerBytes(freedBytes)} (${deletedCount} files deleted)`,
+        status: 'success'
+      });
+    }
+
     return {
       success: true,
       freedBytes,
@@ -6888,6 +7138,513 @@ ipcMain.handle('cleaner:open-folder', async (_e, folderPath) => {
       return { success: true };
     }
     return { success: false, error: 'Folder does not exist' };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// ─── Activity History Log (v1.3.1) ────────────────────────────────────────────
+function getActivityHistoryPath() {
+  const baseDir = activeDataDir || app.getPath('userData');
+  try {
+    if (!fs.existsSync(baseDir)) fs.mkdirSync(baseDir, { recursive: true });
+  } catch (_) {}
+  return path.join(baseDir, 'activity_history.json');
+}
+
+function readActivityHistory() {
+  try {
+    const filePath = getActivityHistoryPath();
+    if (!fs.existsSync(filePath)) return [];
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function appendActivityLog(entry) {
+  try {
+    const list = readActivityHistory();
+    const record = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: new Date().toISOString(),
+      action: String(entry?.action || 'update'),
+      target: String(entry?.target || ''),
+      details: String(entry?.details || ''),
+      status: String(entry?.status || 'success')
+    };
+    list.unshift(record);
+    const trimmed = list.slice(0, 250);
+    fs.writeFileSync(getActivityHistoryPath(), JSON.stringify(trimmed, null, 2), 'utf8');
+    return record;
+  } catch (_) {
+    return null;
+  }
+}
+
+ipcMain.handle('activity:get-history', async () => {
+  return { success: true, items: readActivityHistory() };
+});
+
+ipcMain.handle('activity:add', async (_event, entry) => {
+  const saved = appendActivityLog(entry);
+  return { success: !!saved, item: saved };
+});
+
+ipcMain.handle('activity:clear', async () => {
+  try {
+    const filePath = getActivityHistoryPath();
+    fs.writeFileSync(filePath, '[]', 'utf8');
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// ─── Smart Self-Updating App Loop Guard (v1.3.1) ──────────────────────────────
+function getCompletedUpgradesPath() {
+  const baseDir = activeDataDir || app.getPath('userData');
+  try {
+    if (!fs.existsSync(baseDir)) fs.mkdirSync(baseDir, { recursive: true });
+  } catch (_) {}
+  return path.join(baseDir, 'completed_upgrades.json');
+}
+
+function readCompletedUpgrades() {
+  try {
+    const p = getCompletedUpgradesPath();
+    if (!fs.existsSync(p)) return {};
+    const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+    return (parsed && typeof parsed === 'object') ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function recordCompletedUpgrade(pkgId, oldVersion, availableVersion) {
+  try {
+    const idKey = String(pkgId || '').trim().toLowerCase();
+    const avail = String(availableVersion || '').trim();
+    const oldV = String(oldVersion || '').trim();
+    if (!idKey || !avail) return;
+    const map = readCompletedUpgrades();
+    map[idKey] = { oldVersion: oldV, availableVersion: avail, ts: Date.now() };
+    fs.writeFileSync(getCompletedUpgradesPath(), JSON.stringify(map, null, 2), 'utf8');
+  } catch (_) {}
+}
+
+function filterLoopingUpgrades(packages) {
+  if (!Array.isArray(packages) || packages.length === 0) return packages;
+  const map = readCompletedUpgrades();
+  if (!map || Object.keys(map).length === 0) return packages;
+  return packages.filter(p => {
+    if (!p || p.pinned) return true;
+    const idKey = String(p.id || '').trim().toLowerCase();
+    const rec = map[idKey];
+    if (!rec) return true;
+    const curVer = String(p.version || '').trim();
+    const curAvail = String(p.available || '').trim();
+    // Hide only if WinGet still reports the EXACT same stale oldVersion -> availableVersion
+    // that Wingetix already upgraded successfully. If a newer version drops, show it immediately.
+    if (curAvail === rec.availableVersion && curVer === rec.oldVersion) {
+      return false;
+    }
+    return true;
+  });
+}
+
+// ─── Background User Apps Detector & Terminator (v1.3.1) ──────────────────────
+ipcMain.handle('bgapps:scan', async () => {
+  return new Promise((resolve) => {
+    try {
+      const scriptPath = getScriptPath('scan-background-apps.ps1');
+      if (!fs.existsSync(scriptPath)) {
+        return resolve({ success: false, error: 'Scanner script missing', items: [] });
+      }
+      const proc = spawn('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-File', scriptPath
+      ], { windowsHide: true });
+
+      let out = '';
+      let errOut = '';
+      proc.stdout.on('data', d => { out += d.toString('utf8'); });
+      proc.stderr.on('data', d => { errOut += d.toString('utf8'); });
+
+      proc.on('close', () => {
+        try {
+          const trimmed = out.trim();
+          const jsonStart = trimmed.indexOf('[');
+          const jsonStr = jsonStart >= 0 ? trimmed.slice(jsonStart) : '[]';
+          const parsed = JSON.parse(jsonStr);
+          const items = Array.isArray(parsed) ? parsed : [];
+          let totalRamBytes = 0;
+          const enriched = items.map(it => {
+            const ram = Number(it.ramBytes || 0);
+            totalRamBytes += ram;
+            return {
+              ...it,
+              ramBytes: ram,
+              ramFormatted: formatCleanerBytes(ram)
+            };
+          });
+          resolve({
+            success: true,
+            items: enriched,
+            totalRamBytes,
+            totalRamFormatted: formatCleanerBytes(totalRamBytes)
+          });
+        } catch (parseErr) {
+          resolve({ success: false, error: parseErr.message || errOut || 'Parse error', items: [] });
+        }
+      });
+
+      proc.on('error', err => {
+        resolve({ success: false, error: err.message, items: [] });
+      });
+    } catch (err) {
+      resolve({ success: false, error: err.message, items: [] });
+    }
+  });
+});
+
+ipcMain.handle('bgapps:kill', async (_event, payload) => {
+  try {
+    const apps = Array.isArray(payload?.apps) ? payload.apps : [];
+    if (apps.length === 0) return { success: false, error: 'No apps specified' };
+
+    const allPids = [];
+    const allServices = [];
+    let estimatedRamBytes = 0;
+    const names = [];
+    for (const a of apps) {
+      if (a.name) names.push(a.name);
+      estimatedRamBytes += Number(a.ramBytes || 0);
+      if (Array.isArray(a.pids)) {
+        for (const p of a.pids) {
+          const n = parseInt(p, 10);
+          if (!Number.isNaN(n) && n > 4) allPids.push(n);
+        }
+      }
+      if (Array.isArray(a.serviceNames)) {
+        for (const s of a.serviceNames) {
+          if (s && typeof s === 'string') allServices.push(s.trim());
+        }
+      }
+    }
+    const uniquePids = [...new Set(allPids)];
+    const uniqueServices = [...new Set(allServices)];
+    if (uniquePids.length === 0 && uniqueServices.length === 0) return { success: false, error: 'No valid PIDs' };
+
+    const pidListStr = uniquePids.join(',');
+    const svcListStr = uniqueServices.map(s => `'${s.replace(/'/g, "''")}'`).join(',');
+    const psCmd = `
+      $killed = 0; $failed = 0;
+      foreach ($svcName in @(${svcListStr})) {
+        if (-not $svcName) { continue }
+        try {
+          Stop-Service -Name $svcName -Force -ErrorAction Stop
+          $killed++
+        } catch { $failed++ }
+      }
+      foreach ($pidVal in @(${pidListStr})) {
+        try {
+          $p = Get-Process -Id $pidVal -ErrorAction SilentlyContinue
+          if (-not $p) { $killed++; continue }
+          & taskkill.exe /PID $pidVal /F /T *> $null
+          if ($LASTEXITCODE -eq 0) { $killed++ }
+          else {
+            Stop-Process -Id $pidVal -Force -ErrorAction Stop
+            $killed++
+          }
+        } catch { $failed++ }
+      }
+      @{ killed = $killed; failed = $failed } | ConvertTo-Json -Compress
+    `;
+
+    // If any target is a Windows service (e.g. Claude CoworkVMService) and we aren't elevated, run elevated once
+    let res;
+    if (uniqueServices.length > 0 && !detectAdminPrivileges()) {
+      const elevScript = `
+        $ErrorActionPreference = 'SilentlyContinue'
+        $killed = 0; $failed = 0;
+        foreach ($svcName in @(${svcListStr})) {
+          if (-not $svcName) { continue }
+          try {
+            Stop-Service -Name $svcName -Force -ErrorAction Stop
+            $killed++
+          } catch { $failed++ }
+        }
+        foreach ($pidVal in @(${pidListStr})) {
+          try {
+            $p = Get-Process -Id $pidVal -ErrorAction SilentlyContinue
+            if (-not $p) { $killed++; continue }
+            & taskkill.exe /PID $pidVal /F /T *> $null
+            if ($LASTEXITCODE -eq 0) { $killed++ }
+            else {
+              Stop-Process -Id $pidVal -Force -ErrorAction Stop
+              $killed++
+            }
+          } catch { $failed++ }
+        }
+        $json = @{ success = $true; killed = $killed; failed = $failed } | ConvertTo-Json -Compress
+        [System.IO.File]::WriteAllText('__OUT_JSON__', $json, [System.Text.Encoding]::UTF8)
+      `;
+      res = await runElevatedPsScript(elevScript);
+    } else {
+      res = await new Promise((resolve) => {
+        const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd], { windowsHide: true });
+        let out = '';
+        proc.stdout.on('data', d => { out += d.toString('utf8'); });
+        proc.on('close', () => {
+          try {
+            const parsed = JSON.parse(out.trim());
+            resolve({ success: true, killed: parsed.killed || 0, failed: parsed.failed || 0 });
+          } catch (_) {
+            resolve({ success: true, killed: uniquePids.length, failed: 0 });
+          }
+        });
+        proc.on('error', err => resolve({ success: false, error: err.message }));
+      });
+    }
+
+    if (res.success) {
+      appendActivityLog({
+        action: 'cleaner',
+        target: apps.length === 1 ? `Closed ${names[0]} (background)` : `Closed ${apps.length} background apps`,
+        details: `Freed ~${formatCleanerBytes(estimatedRamBytes)} RAM (${names.join(', ')})`,
+        status: 'success'
+      });
+    }
+
+    return {
+      ...res,
+      freedRamFormatted: formatCleanerBytes(estimatedRamBytes),
+      appsCount: apps.length
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('bgapps:disable-startup', async (_event, payload) => {
+  try {
+    const name = String(payload?.startupName || '').trim();
+    const scope = String(payload?.startupScope || '').trim();
+    if (!name || !scope) return { success: false, error: 'Missing startup entry metadata' };
+
+    const safeName = name.replace(/'/g, "''");
+    if (scope === 'msix_background') {
+      const regCmd = `
+        $ErrorActionPreference = 'Stop'
+        $p = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications\\${safeName}'
+        if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+        Set-ItemProperty -Path $p -Name 'Disabled' -Value 1 -Type DWord -Force
+        Set-ItemProperty -Path $p -Name 'DisabledByUser' -Value 1 -Type DWord -Force
+        Write-Output 'OK'
+      `;
+      return await new Promise((resolve) => {
+        const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', regCmd], { windowsHide: true });
+        let out = '';
+        let errOut = '';
+        proc.stdout.on('data', d => { out += d.toString('utf8'); });
+        proc.stderr.on('data', d => { errOut += d.toString('utf8'); });
+        proc.on('close', code => {
+          if (code === 0 && out.includes('OK')) {
+            appendActivityLog({
+              action: 'cleaner',
+              target: `Blocked background permission: ${name}`,
+              details: 'Windows 11 Background App Permission set to Never',
+              status: 'success'
+            });
+            resolve({ success: true, blockedMsixBg: true });
+          } else {
+            resolve({ success: false, error: errOut.trim() || 'Could not update Windows background permission' });
+          }
+        });
+        proc.on('error', err => resolve({ success: false, error: err.message }));
+      });
+    }
+
+    if (scope === 'windows_service_auto') {
+      const svcList = name.split(',').map(s => s.trim()).filter(Boolean);
+      const svcArr = svcList.map(s => `'${s.replace(/'/g, "''")}'`).join(',');
+      const svcCmd = `
+        $ErrorActionPreference = 'Stop'
+        try {
+          foreach ($s in @(${svcArr})) {
+            Set-Service -Name $s -StartupType Manual -ErrorAction Stop
+            Stop-Service -Name $s -Force -ErrorAction SilentlyContinue
+          }
+          Write-Output 'OK'
+        } catch {
+          Write-Error $_.Exception.Message
+          exit 1
+        }
+      `;
+      if (!detectAdminPrivileges()) {
+        const elevSvcCmd = `
+          $ErrorActionPreference = 'Stop'
+          try {
+            foreach ($s in @(${svcArr})) {
+              Set-Service -Name $s -StartupType Manual -ErrorAction Stop
+              Stop-Service -Name $s -Force -ErrorAction SilentlyContinue
+            }
+            $json = @{ success = $true } | ConvertTo-Json -Compress
+          } catch {
+            $json = @{ success = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress
+          }
+          [System.IO.File]::WriteAllText('__OUT_JSON__', $json, [System.Text.Encoding]::UTF8)
+        `;
+        const elevRes = await runElevatedPsScript(elevSvcCmd);
+        if (elevRes && elevRes.success) {
+          appendActivityLog({
+            action: 'cleaner',
+            target: `Set service to Manual: ${svcList.join(', ')}`,
+            details: 'Will no longer auto-start with Windows',
+            status: 'success'
+          });
+          return { success: true, stoppedService: true };
+        }
+        return { success: false, error: elevRes?.error || 'Could not update service startup type' };
+      }
+      return await new Promise((resolve) => {
+        const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', svcCmd], { windowsHide: true });
+        let out = '';
+        let errOut = '';
+        proc.stdout.on('data', d => { out += d.toString('utf8'); });
+        proc.stderr.on('data', d => { errOut += d.toString('utf8'); });
+        proc.on('close', code => {
+          if (code === 0 && out.includes('OK')) {
+            appendActivityLog({
+              action: 'cleaner',
+              target: `Set service to Manual: ${svcList.join(', ')}`,
+              details: 'Will no longer auto-start with Windows',
+              status: 'success'
+            });
+            resolve({ success: true, stoppedService: true });
+          } else {
+            resolve({ success: false, error: errOut.trim() || 'Could not update service startup type' });
+          }
+        });
+        proc.on('error', err => resolve({ success: false, error: err.message }));
+      });
+    }
+
+    let psCmd = '';
+    if (scope === 'hkcu_run') {
+      psCmd = `Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name '${safeName}' -Force -ErrorAction Stop; Write-Output 'OK'`;
+    } else if (scope === 'startup_folder') {
+      psCmd = `$dir = [Environment]::GetFolderPath('Startup'); Get-ChildItem -Path $dir -File | Where-Object { $_.BaseName -eq '${safeName}' } | Remove-Item -Force -ErrorAction Stop; Write-Output 'OK'`;
+    } else {
+      return { success: false, error: 'Unsupported startup scope' };
+    }
+
+    return await new Promise((resolve) => {
+      const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd], { windowsHide: true });
+      let out = '';
+      let errOut = '';
+      proc.stdout.on('data', d => { out += d.toString('utf8'); });
+      proc.stderr.on('data', d => { errOut += d.toString('utf8'); });
+      proc.on('close', code => {
+        if (code === 0 && out.includes('OK')) {
+          appendActivityLog({
+            action: 'cleaner',
+            target: `Disabled auto-start: ${name}`,
+            details: `Removed from ${scope === 'hkcu_run' ? 'HKCU\\...\\Run' : 'Startup folder'}`,
+            status: 'success'
+          });
+          resolve({ success: true });
+        } else {
+          resolve({ success: false, error: errOut.trim() || 'Could not disable startup entry' });
+        }
+      });
+      proc.on('error', err => resolve({ success: false, error: err.message }));
+    });
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// ─── Wingetix Complete Profile Backup & Restore (v1.3.1) ──────────────────────
+ipcMain.handle('profile:export', async (_event, rendererPrefs = {}) => {
+  try {
+    const win = BrowserWindow.getFocusedWindow() || mainWindow;
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: 'Export Wingetix Profile Backup',
+      defaultPath: path.join(app.getPath('documents') || os.homedir(), 'wingetix-profile-backup.json'),
+      filters: [{ name: 'Wingetix Profile JSON', extensions: ['json'] }]
+    });
+    if (canceled || !filePath) return { canceled: true };
+
+    const baseDir = activeDataDir || app.getPath('userData');
+    let githubWatched = null;
+    const ghPath = path.join(baseDir, 'github-watched.json');
+    if (fs.existsSync(ghPath)) {
+      try { githubWatched = JSON.parse(fs.readFileSync(ghPath, 'utf8')); } catch (_) {}
+    }
+
+    const payload = {
+      format: 'wingetix-profile',
+      version: app.getVersion(),
+      exportedAt: new Date().toISOString(),
+      settings: loadAppSettings(),
+      githubWatched,
+      rendererPrefs: (rendererPrefs && typeof rendererPrefs === 'object') ? rendererPrefs : {}
+    };
+
+    fs.writeFileSync(filePath, JSON.stringify(payload, null, 2), 'utf8');
+    appendActivityLog({
+      action: 'update',
+      target: 'Profile Backup Exported',
+      details: path.basename(filePath),
+      status: 'success'
+    });
+    return { success: true, filePath };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('profile:import', async () => {
+  try {
+    const win = BrowserWindow.getFocusedWindow() || mainWindow;
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: 'Import Wingetix Profile Backup',
+      properties: ['openFile'],
+      filters: [{ name: 'Wingetix Profile JSON', extensions: ['json'] }]
+    });
+    if (canceled || !filePaths || !filePaths[0]) return { canceled: true };
+
+    const raw = fs.readFileSync(filePaths[0], 'utf8');
+    const data = JSON.parse(raw);
+    if (!data || data.format !== 'wingetix-profile') {
+      return { success: false, error: 'Invalid Wingetix profile backup file.' };
+    }
+
+    if (data.settings && typeof data.settings === 'object') {
+      saveAppSettings(data.settings);
+    }
+
+    if (Array.isArray(data.githubWatched)) {
+      const baseDir = activeDataDir || app.getPath('userData');
+      if (!fs.existsSync(baseDir)) fs.mkdirSync(baseDir, { recursive: true });
+      fs.writeFileSync(path.join(baseDir, 'github-watched.json'), JSON.stringify(data.githubWatched, null, 2), 'utf8');
+    }
+
+    appendActivityLog({
+      action: 'update',
+      target: 'Profile Backup Imported',
+      details: path.basename(filePaths[0]),
+      status: 'success'
+    });
+
+    return {
+      success: true,
+      filePath: filePaths[0],
+      rendererPrefs: (data.rendererPrefs && typeof data.rendererPrefs === 'object') ? data.rendererPrefs : {}
+    };
   } catch (err) {
     return { success: false, error: err.message };
   }

@@ -39,7 +39,7 @@
               <span class="dropdown-header-title">Wingetix</span>
               <span class="dropdown-header-sub" data-i18n="app_subtitle">Control & Cleaner Panel</span>
             </div>
-            <span class="dropdown-version-pill">v1.3.0</span>
+            <span class="dropdown-version-pill">v1.3.1</span>
           </div>
 
           <div class="titlebar-dropdown-divider"></div>
@@ -106,38 +106,36 @@
 
           <div class="titlebar-dropdown-divider"></div>
 
-          <button id="menu-toggle-unknown" class="titlebar-dropdown-item has-popover" role="menuitemcheckbox" aria-checked="false">
+          <button id="menu-activity-history" class="titlebar-dropdown-item" role="menuitem">
             <div class="dropdown-item-left">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="10"/>
-                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
-                <line x1="12" y1="17" x2="12.01" y2="17"/>
+                <polyline points="12 6 12 12 16 14"/>
               </svg>
-              <div class="dropdown-item-text">
-                <span class="dropdown-item-primary" id="menu-unknown-label">Include Unknown Versions</span>
-                <span class="dropdown-item-secondary">--include-unknown</span>
-              </div>
-            </div>
-            <span id="switch-unknown-versions" class="menu-toggle-switch" aria-hidden="true">
-              <span class="menu-toggle-thumb"></span>
-            </span>
-            <div id="tooltip-unknown-versions" class="menu-item-popover" role="tooltip">
-              Includes WinGet apps whose installed version is reported as "Unknown". Useful to uncover extra updates, though some apps may already be up to date.
+              <span class="dropdown-item-primary" id="menu-activity-history-label">Activity History</span>
             </div>
           </button>
 
-          <button id="menu-dev-providers" class="titlebar-dropdown-item" role="menuitem">
+          <button id="menu-export-profile" class="titlebar-dropdown-item" role="menuitem">
             <div class="dropdown-item-left">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="16 18 22 12 16 6"></polyline>
-                <polyline points="8 6 2 12 8 18"></polyline>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
-              <div class="dropdown-item-text">
-                <span class="dropdown-item-primary" id="menu-dev-providers-label">Developer Sources</span>
-                <span class="dropdown-item-secondary" id="menu-dev-providers-sub">pip, PowerShell, Choco, Scoop</span>
-              </div>
+              <span class="dropdown-item-primary" id="menu-export-profile-label">Export Profile Backup</span>
             </div>
-            <span id="menu-dev-providers-count" class="gh-manage-count-pill">0</span>
+          </button>
+
+          <button id="menu-import-profile" class="titlebar-dropdown-item" role="menuitem">
+            <div class="dropdown-item-left">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <span class="dropdown-item-primary" id="menu-import-profile-label">Import Profile Backup</span>
+            </div>
           </button>
 
           <button id="menu-check-updates" class="titlebar-dropdown-item" role="menuitem">
@@ -179,7 +177,11 @@
           </button>
         </div>
       </div>
-      <span id="titlebar-app-version" class="app-version-badge" data-i18n-title="titlebar_version_tooltip" title="Installed version: v1.3.0. Click to check for updates on GitHub">v1.3.0</span>
+      <span id="titlebar-app-version" class="app-version-badge" data-i18n-title="titlebar_version_tooltip" title="Installed version: v1.3.1. Click to check for updates on GitHub">v1.3.1</span>
+      <button id="btn-titlebar-admin" type="button" class="titlebar-admin-btn" title="Click to elevate Wingetix as Administrator once (avoids repeated UAC prompts during batch updates)">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+        <span id="btn-titlebar-admin-label">Run as Admin</span>
+      </button>
     </div>
     <div class="titlebar-right">
       <div class="titlebar-controls">
@@ -251,6 +253,12 @@
           </svg>
           <span data-i18n="nav_restore">Restore Points</span>
         </button>
+        <button id="nav-bgapps" class="nav-nav-btn" data-i18n-aria="nav_bgapps" aria-label="Background Apps">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+          <span data-i18n="nav_bgapps">Background Apps</span>
+        </button>
       </div>
 
       <!-- System Info Card -->
@@ -299,6 +307,28 @@
             <span data-i18n="btn_update_everything">Update All (Complete)</span>
           </button>
         </div>
+
+        <!-- Optional Pre-Update Restore Point Toggle Card -->
+        <label class="restore-point-toggle-card glass" for="chk-update-restore-point" data-i18n-title="update_restore_point_toggle_tooltip" title="Automatically create a Windows System Restore Point before running a batch update (2+ apps)">
+          <div class="toggle-card-left">
+            <div class="toggle-card-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="M9 12l2 2 4-4"/>
+              </svg>
+            </div>
+            <div class="toggle-card-text">
+              <span class="toggle-card-title" data-i18n="restore_point_toggle_title">Restore Point</span>
+              <span class="toggle-card-desc" data-i18n="update_restore_point_toggle_desc">Before batch updates</span>
+            </div>
+          </div>
+          <div class="toggle-switch-wrapper">
+            <input type="checkbox" id="chk-update-restore-point" class="toggle-checkbox" />
+            <span class="toggle-switch-track">
+              <span class="toggle-switch-thumb"></span>
+            </span>
+          </div>
+        </label>
       </div>
 
       <!-- Uninstaller Controls Wrapper -->
@@ -487,6 +517,38 @@
           </button>
         </div>
       </div>
+
+      <!-- Background Apps Controls Wrapper -->
+      <div id="sidebar-bgapps-controls" class="sidebar-section-controls hidden">
+        <div class="stats-grid">
+          <div class="stat-card glass">
+            <span id="stat-bgapps-total" class="stat-number">—</span>
+            <span class="stat-label" data-i18n="stat_bgapps_total">Hidden Apps</span>
+          </div>
+          <div class="stat-card glass">
+            <span id="stat-bgapps-ram" class="stat-number">—</span>
+            <span class="stat-label" data-i18n="stat_bgapps_ram">RAM Used</span>
+          </div>
+        </div>
+        <div class="action-buttons">
+          <button id="btn-scan-bgapps" class="btn btn-primary" data-i18n-aria="btn_scan_bgapps" aria-label="Scan Background Apps">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span data-i18n="btn_scan_bgapps">Scan Apps</span>
+          </button>
+          <button id="btn-kill-selected-bgapps" class="btn btn-danger" disabled data-i18n-aria="btn_kill_selected_bgapps" aria-label="End Selected Apps">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+            <span id="btn-kill-selected-bgapps-label" data-i18n="btn_kill_selected_bgapps">End Selected</span>
+          </button>
+          <div class="cleaner-quick-select-row">
+            <button id="btn-bgapps-select-all" type="button" class="btn btn-ghost btn-sm btn-cleaner-quick-select">
+              <span data-i18n="btn_cleaner_select_all">Select All</span>
+            </button>
+            <button id="btn-bgapps-deselect-all" type="button" class="btn btn-ghost btn-sm btn-cleaner-quick-deselect">
+              <span data-i18n="btn_cleaner_deselect_all">Deselect All</span>
+            </button>
+          </div>
+        </div>
+      </div>
     </aside>
 
     <!-- Main Content -->
@@ -500,6 +562,20 @@
             <div class="search-wrapper">
               <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
               <input id="search-input" type="text" class="search-input" data-i18n-placeholder="search_updates_placeholder" placeholder="Filter applications... (Ctrl+F)" data-i18n-aria="search_updates_placeholder" aria-label="Search applications" />
+            </div>
+
+            <div class="topbar-quick-tools">
+              <button id="btn-open-dev-providers" type="button" class="btn btn-secondary gh-manage-repos-btn topbar-quick-btn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <span id="dev-providers-btn-label">Sources</span>
+                <span id="dev-providers-btn-count" class="gh-manage-count-pill">0</span>
+              </button>
+
+              <button id="btn-topbar-include-unknown" type="button" class="btn btn-secondary topbar-quick-btn btn-topbar-unknown" aria-pressed="false" title="Include WinGet apps whose installed version is reported as Unknown (--include-unknown)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span id="btn-topbar-include-unknown-label">Include Unknown</span>
+                <span id="btn-topbar-include-unknown-state" class="topbar-unknown-pill">OFF</span>
+              </button>
             </div>
 
             <!-- Controls: Sort Custom Dropdown -->
@@ -662,11 +738,6 @@
                   <span class="dev-source-chip is-core">WinGet</span>
                 </div>
               </div>
-              <button id="btn-open-dev-providers" type="button" class="btn btn-secondary gh-manage-repos-btn">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                <span id="dev-providers-btn-label">Sources</span>
-                <span id="dev-providers-btn-count" class="gh-manage-count-pill">0</span>
-              </button>
             </div>
 
 
@@ -1236,6 +1307,10 @@
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
               <span data-i18n="btn_open_rstrui_topbar">System Restore</span>
             </button>
+            <button id="btn-delete-selected-restore" class="btn btn-danger btn-sm hidden" title="Delete selected restore points" aria-label="Delete selected restore points">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+              <span id="btn-delete-selected-restore-label">Delete Selected (0)</span>
+            </button>
             <button id="btn-delete-all-restore" class="btn btn-ghost btn-sm btn-danger-ghost" data-i18n-title="btn_delete_all_restore_title" title="Delete all restore points to free up disk space" data-i18n-aria="btn_delete_all_restore" aria-label="Delete all">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
               <span data-i18n="btn_delete_all_restore">Delete All</span>
@@ -1304,6 +1379,9 @@
             <table class="package-table" aria-label="Restore points list">
               <thead>
                 <tr>
+                  <th class="col-check">
+                    <input type="checkbox" id="chk-all-restore-header" class="custom-checkbox" aria-label="Select all restore points" />
+                  </th>
                   <th class="col-restore-num" data-i18n="col_restore_id"># ID</th>
                   <th class="col-name" data-i18n="col_restore_desc">Point Description</th>
                   <th class="col-restore-date" data-i18n="col_restore_datetime">Date and Time</th>
@@ -1342,7 +1420,17 @@
                 <span id="cleaner-status-badge" class="cleaner-pill-badge ready" data-i18n="cleaner_badge_ready">Ready to Scan</span>
                 <span class="cleaner-pill-badge safe" data-i18n="cleaner_badge_safe">Safe to Clean</span>
               </div>
-              <h2 id="cleaner-hero-size" class="cleaner-hero-size">—</h2>
+              <div class="cleaner-hero-metrics">
+                <div class="cleaner-hero-metric">
+                  <h2 id="cleaner-hero-size" class="cleaner-hero-size">—</h2>
+                  <span id="cleaner-hero-total-label" class="cleaner-hero-metric-label" data-i18n="stat_cleaner_reclaimable">Reclaimable Space</span>
+                </div>
+                <div id="cleaner-hero-metric-divider" class="cleaner-hero-metric-divider hidden"></div>
+                <div id="cleaner-hero-selected-metric" class="cleaner-hero-metric hidden">
+                  <span id="cleaner-hero-selected-val" class="cleaner-hero-size is-selected">0 B</span>
+                  <span id="cleaner-hero-selected-label" class="cleaner-hero-metric-label" data-i18n="stat_cleaner_selected">Selected to Clean</span>
+                </div>
+              </div>
               <p id="cleaner-hero-subtitle" class="cleaner-hero-subtitle" data-i18n="cleaner_hero_desc">Wingetix detects temporary installer packages (.msi, .exe, .msix), setup extractions, and diagnostic crash dumps that are safe to remove without affecting installed software.</p>
             </div>
             <div class="cleaner-hero-action">
@@ -1526,6 +1614,88 @@
               <tbody id="bundles-tbody">
                 <!-- Dynamically populated -->
               </tbody>
+            </table>
+          </div>
+        </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════════════
+           Background Apps View (v1.3.1)
+      ═══════════════════════════════════════════════════════════════ -->
+      <div id="main-bgapps-view" class="main-view-wrapper hidden">
+        <div class="topbar">
+          <div class="topbar-left">
+            <div class="search-wrapper">
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <input id="search-bgapps-input" type="text" class="search-input" data-i18n-placeholder="bgapps_search_placeholder" placeholder="Filter background apps... (Ctrl+F)" aria-label="Filter background apps" />
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <button id="btn-bgapps-refresh-topbar" type="button" class="btn btn-ghost btn-sm">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+              <span data-i18n="btn_scan_bgapps">Scan Apps</span>
+            </button>
+            <button id="btn-bgapps-kill-topbar" type="button" class="btn btn-danger btn-sm hidden">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+              <span id="btn-bgapps-kill-topbar-label">End Selected (0)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="package-section">
+          <div class="restore-hero-card glass">
+            <div class="restore-hero-left">
+              <div class="restore-hero-info">
+                <div class="restore-hero-title-row">
+                  <h3 class="restore-hero-title" data-i18n="bgapps_hero_title">Background User Applications</h3>
+                  <span id="bgapps-hero-ram-badge" class="badge-status-pill badge-active">0 B RAM</span>
+                </div>
+                <p class="restore-hero-desc" data-i18n="bgapps_hero_desc">User applications running silently in the background with no visible window open. Windows core processes, drivers, and security services are automatically protected and excluded.</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="state-bgapps-loading" class="empty-state hidden">
+            <div class="spinner"></div>
+            <h2 class="empty-state-title" data-i18n="bgapps_loading_title">Scanning background apps...</h2>
+            <p class="empty-state-desc" data-i18n="bgapps_loading_desc">Checking user apps running silently without an open window.</p>
+          </div>
+
+          <div id="state-bgapps-empty" class="empty-state hidden">
+            <div class="empty-state-icon">
+              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <h2 class="empty-state-title" data-i18n="bgapps_empty_title">No hidden background apps found</h2>
+            <p class="empty-state-desc" data-i18n="bgapps_empty_desc">All your closed user apps have fully exited. Nothing is wasting RAM silently in the background.</p>
+          </div>
+
+          <div id="bgapps-table-wrapper" class="package-table-wrapper hidden">
+            <div class="tabs-container" id="bgapps-tabs-container">
+              <button id="tab-bgapps-active" type="button" class="tab-btn active">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="tab-icon"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                <span id="tab-bgapps-active-label">Background Apps</span>
+                <span id="badge-bgapps-active" class="tab-badge">0</span>
+              </button>
+              <button id="tab-bgapps-pinned" type="button" class="tab-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="tab-icon"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-2l-2-2V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v8l-2 2v2z"></path></svg>
+                <span id="tab-bgapps-pinned-label">Pinned / Protected</span>
+                <span id="badge-bgapps-pinned" class="tab-badge">0</span>
+              </button>
+            </div>
+            <table class="package-table" aria-label="Background applications list">
+              <thead>
+                <tr>
+                  <th class="col-check">
+                    <input type="checkbox" id="chk-all-bgapps-header" class="custom-checkbox" aria-label="Select all background apps" />
+                  </th>
+                  <th class="col-name" data-i18n="col_app">Application</th>
+                  <th class="col-bgapps-procs" data-i18n="bgapps_col_procs">Processes</th>
+                  <th class="col-bgapps-ram" data-i18n="bgapps_col_ram">RAM Used</th>
+                  <th class="col-bgapps-actions" data-i18n="col_restore_action">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="bgapps-tbody"></tbody>
             </table>
           </div>
         </div>
@@ -1746,14 +1916,14 @@
             <div class="app-update-versions">
               <div class="ver-pill current">
                 <span class="ver-label" data-i18n="app_update_cur_ver">Current Version</span>
-                <span id="app-update-cur-ver" class="ver-tag">v1.3.0</span>
+                <span id="app-update-cur-ver" class="ver-tag">v1.3.1</span>
               </div>
               <div class="ver-arrow">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
               </div>
               <div class="ver-pill latest">
                 <span class="ver-label" data-i18n="app_update_new_ver">New Version</span>
-                <span id="app-update-new-ver" class="ver-tag">v1.3.0</span>
+                <span id="app-update-new-ver" class="ver-tag">v1.3.1</span>
               </div>
             </div>
             <div id="app-update-date" class="app-update-date" data-i18n="app_update_github_available">Available on GitHub</div>
@@ -1994,7 +2164,7 @@
           <div>
             <div class="about-title-row">
               <h3 id="about-modal-title" class="modal-title">Wingetix</h3>
-              <span class="about-ver-badge">v1.3.0</span>
+              <span class="about-ver-badge">v1.3.1</span>
             </div>
             <p class="about-subtitle" data-i18n="about_modal_subtitle">The Ultimate Visual Control Panel for Windows Software & Modern WinGet GUI</p>
           </div>
@@ -2032,27 +2202,27 @@
           </div>
         </div>
 
-        <!-- 5.2 Official Positioning FAQ: Why Exclusively WinGet instead of Chocolatey/Scoop? -->
+        <!-- Official Positioning FAQ: WinGet-First + Multi-Source Architecture -->
         <div class="about-faq-card">
           <div class="about-faq-header">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            <h4 data-i18n="about_faq_winget_q">Why does Wingetix exclusively use Microsoft WinGet instead of Chocolatey or Scoop?</h4>
+            <h4 data-i18n="about_faq_winget_q">How does Wingetix handle WinGet, GitHub Releases, and Developer Sources?</h4>
           </div>
           <p class="about-faq-intro" data-i18n="about_faq_winget_intro">
-            Wingetix is engineered around a 100% native, zero-bloat architecture built exclusively on the official Microsoft Windows Package Manager (WinGet):
+            Wingetix uses a WinGet-first native architecture designed for speed and safety, with optional multi-source expansion when you need it:
           </p>
           <ul class="about-faq-list">
             <li>
-              <strong data-i18n="about_faq_p1_title">1. Native Windows 10 & 11 Integration:</strong>
-              <span data-i18n="about_faq_p1_desc">WinGet is built directly into modern Windows by Microsoft. It requires no external PowerShell execution policy overrides, third-party runtimes, or custom environment shims.</span>
+              <strong data-i18n="about_faq_p1_title">1. Native WinGet-First Engine:</strong>
+              <span data-i18n="about_faq_p1_desc">Microsoft WinGet is the fast, zero-bloat default engine on Windows 10 & 11, downloading untouched official installers directly from developer servers with SHA-256 verification.</span>
             </li>
             <li>
-              <strong data-i18n="about_faq_p2_title">2. Direct Manufacturer CDNs & Cryptographic Security:</strong>
-              <span data-i18n="about_faq_p2_desc">Unlike third-party repositories that repackage binaries, WinGet downloads untouched setup files directly from the official developer servers (Microsoft, Valve, Mozilla, Google) validated by SHA-256 hashes and SmartScreen.</span>
+              <strong data-i18n="about_faq_p2_title">2. Opt-In Developer Sources (pip, PSGallery, Chocolatey, Scoop):</strong>
+              <span data-i18n="about_faq_p2_desc">Extra developer ecosystems are disabled by default to keep startup scans fast and lightweight. Enable only the sources you actually use from the Sources button.</span>
             </li>
             <li>
-              <strong data-i18n="about_faq_p3_title">3. Zero Redundancy & Peak Performance:</strong>
-              <span data-i18n="about_faq_p3_desc">Focusing 100% on a single official engine prevents duplicate download caches, conflicting PATH variables, and background wrapper overhead.</span>
+              <strong data-i18n="about_faq_p3_title">3. GitHub Release Watcher & Single-UAC Elevation:</strong>
+              <span data-i18n="about_faq_p3_desc">Track standalone open-source apps directly from GitHub Releases, elevate once with Run as Admin to avoid repeated UAC prompts during batch updates, and protect your system with Restore Points.</span>
             </li>
           </ul>
           <p class="about-legal-disclaimer" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--color-border); font-size: 11px; color: #6b7280; line-height: 1.45;">
@@ -2147,7 +2317,7 @@
     </div>
   </div>
 
-  <!-- GitHub Release Watcher Modal (v1.3.0) -->
+  <!-- GitHub Release Watcher Modal (v1.3.1) -->
   <div id="modal-github-watcher" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gh-watcher-modal-title">
     <div class="gh-watcher-modal-card">
       <div class="gh-watcher-modal-header">
@@ -2175,7 +2345,7 @@
     </div>
   </div>
 
-  <!-- Opt-In Developer Package Sources Modal (v1.3.0 Fase C) -->
+  <!-- Opt-In Developer Package Sources Modal (v1.3.1 Fase C) -->
   <div id="modal-dev-providers" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dev-providers-modal-title">
     <div class="gh-watcher-modal-card">
       <div class="gh-watcher-modal-header">
@@ -2198,6 +2368,75 @@
         <div id="dev-providers-list" class="dev-providers-list"></div>
         <div class="dev-providers-footer-note" id="dev-providers-footer-note">
           Saved in settings.json (Portable-compatible). Updates appear under Developer &amp; Tools.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch Update UAC Elevation Prompt Modal (v1.3.1 — Issue #10) -->
+  <div id="modal-elevate-batch" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="elevate-modal-title">
+    <div class="gh-watcher-modal-card elevate-modal-card">
+      <div class="gh-watcher-modal-header">
+        <div class="gh-watcher-modal-title-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <polyline points="9 12 11 14 15 10"/>
+          </svg>
+          <div>
+            <h3 id="elevate-modal-title">Elevate to Administrator Once?</h3>
+            <p id="elevate-modal-sub">Avoid clicking "Yes" repeatedly for every installer in your batch queue.</p>
+          </div>
+        </div>
+        <button id="btn-close-elevate-modal" type="button" class="gh-watcher-close" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="gh-watcher-modal-body">
+        <p id="elevate-modal-desc" class="elevate-modal-desc">
+          Wingetix is currently running without Administrator privileges. Relaunching elevated once will automatically resume your batch update queue unattended.
+        </p>
+        <label class="elevate-modal-checkbox-row">
+          <input type="checkbox" id="chk-elevate-always-admin" class="custom-checkbox" />
+          <span id="elevate-always-label">Always launch Wingetix as Administrator (can be changed in the top-left menu)</span>
+        </label>
+        <div class="elevate-modal-actions">
+          <button id="btn-elevate-continue" type="button" class="btn btn-secondary btn-sm">Continue Without Admin</button>
+          <button id="btn-elevate-confirm" type="button" class="btn btn-accent btn-sm">Elevate Once &amp; Update</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Activity History Modal (v1.3.1) -->
+  <div id="modal-activity-history" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="activity-modal-title">
+    <div class="gh-watcher-modal-card activity-modal-card">
+      <div class="gh-watcher-modal-header">
+        <div class="gh-watcher-modal-title-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <polyline points="12 6 12 12 16 14"/>
+          </svg>
+          <div>
+            <h3 id="activity-modal-title">Activity History</h3>
+            <p id="activity-modal-sub">Recent updates, cleanups, uninstalls, and restore points.</p>
+          </div>
+        </div>
+        <button id="btn-close-activity-modal" type="button" class="gh-watcher-close" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="gh-watcher-modal-body">
+        <div class="activity-filter-row" id="activity-filter-row">
+          <button type="button" class="activity-filter-pill active" data-filter="all">All</button>
+          <button type="button" class="activity-filter-pill" data-filter="update">Updates</button>
+          <button type="button" class="activity-filter-pill" data-filter="cleaner">Cleaner</button>
+          <button type="button" class="activity-filter-pill" data-filter="restore">Restore</button>
+          <button type="button" class="activity-filter-pill" data-filter="uninstall">Uninstaller</button>
+        </div>
+        <div id="activity-history-list" class="activity-list"></div>
+        <div class="activity-footer">
+          <button id="btn-activity-clear" type="button" class="btn btn-ghost btn-sm btn-danger-ghost">Clear History</button>
+          <button id="btn-activity-copy" type="button" class="btn btn-secondary btn-sm">Copy Log</button>
         </div>
       </div>
     </div>

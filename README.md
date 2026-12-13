@@ -75,12 +75,12 @@ winget install wingetix
 Microsoft WinGet is powerful, but running PowerShell, remembering command flags, and inspecting silent installer parameters can be intimidating or time-consuming.
 
 **Wingetix** bridges that gap by offering:
-1. **Minimalist Software Hub:** Manage all your desktop software inside a fast, distraction-free dark architectural interface with a floating live progress queue.
-2. **Multi-Source Update Discovery:** Scans installed software against Microsoft's official WinGet catalog (12,000+ packages), **GitHub Releases** (with Registry auto-detection & ETag caching), and opt-in developer managers (**Python `pip`**, **PowerShell Gallery**, **Chocolatey**, **Scoop**).
-3. **Unified Uninstaller & Deep Residual Cleaner:** Detects Win32, **Microsoft Store (MSIX)**, and Portable apps, and purges orphaned directories in `%AppData%`, `%LocalAppData%`, `ProgramData`, and Windows Registry keys.
-4. **Platform Shield:** Armors game launchers (**Steam, Epic Games, Riot, EA App, Ubisoft Connect**) to prevent accidental file deletion or library corruption.
-5. **Storage & Cache Cleaner:** Reclaims wasted disk space by sweeping WinGet installer caches, crash dumps, and setup residue.
-6. **Package Pinning:** Locks WinGet, GitHub, and developer packages to their current version to prevent unwanted upgrades.
+1. **Minimalist Software Hub & Single-UAC Elevation:** Manage all your desktop software inside a fast, distraction-free dark architectural interface with a live progress queue, 1-click **`Run as Admin`** elevation (with automatic batch queue resume), and **Activity History**.
+2. **Multi-Source Update Discovery:** Scans installed software against Microsoft's official WinGet catalog (12,000+ packages), **GitHub Releases** (with Registry auto-detection & ETag caching), and opt-in developer managers (**Python `pip`**, **PowerShell Gallery**, **Chocolatey**, **Scoop**), with smart loop-filtering for self-updating apps.
+3. **Background User Apps Manager:** Detects user apps and MSIX/Win32 background services running silently without an open window (e.g., Discord, WhatsApp, Claude, OpenVPN), allowing 1-click termination, **Block Background** permissions for MSIX apps, **Disable Auto-Start**, and **Pinned / Protected** exclusions.
+4. **Unified Uninstaller & Platform Shield:** Detects Win32, **Microsoft Store (MSIX)**, and Portable apps, purges orphaned directories and Registry keys, and armors game launchers (**Steam, Epic Games, Riot, EA App, Ubisoft Connect**) to prevent accidental deletion.
+5. **Storage & Cache Cleaner:** Reclaims gigabytes of disk space by sweeping WinGet installer caches, **DirectX & GPU Shader Caches**, **Windows Update Download Cache**, **`pip` & `npm` caches**, crash dumps, and temp files.
+6. **System Restore Points & Profile Backup:** Create, restore, and batch-delete native Windows Restore Points in a single UAC prompt, optionally create a safety snapshot before batch updates, and export/import your complete Wingetix profile (`.json`).
 7. **Built-in Auto-Updater & Portable Mode:** Checks for updates securely via GitHub Releases and runs zero-footprint from any USB drive (`.\data\`).
 
 ---

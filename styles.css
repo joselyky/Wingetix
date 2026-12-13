@@ -4425,6 +4425,7 @@ tbody tr:nth-child(10) { animation-delay: 0.20s; }
 
 .cleaner-content-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 24px;
   display: flex;
@@ -4432,10 +4433,15 @@ tbody tr:nth-child(10) { animation-delay: 0.20s; }
   gap: 20px;
 }
 
+.cleaner-content-scroll > * {
+  flex-shrink: 0;
+}
+
 /* Hero Banner */
 .cleaner-hero-banner {
   position: relative;
   overflow: hidden;
+  flex-shrink: 0;
   border-radius: 0;
   padding: 24px 28px;
   display: flex;
@@ -7856,4 +7862,455 @@ button:not(.dev-provider-toggle-btn),
 .cleaner-card:has(.cleaner-checkbox:checked) {
   border-color: #2563eb !important;
   background: rgba(37, 99, 235, 0.06) !important;
+}
+
+/* ── v1.3.1 (Issue #10): Titlebar Run as Admin Button & Batch Elevation Modal ── */
+.titlebar-admin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #9ca3af;
+  background: #0f1115;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-left: 2px solid #4b5563;
+  border-radius: 0 !important;
+  padding: 2px 8px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-app-region: no-drag;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.titlebar-admin-btn:hover {
+  color: #f7f8f8;
+  background: #161a22;
+  border-color: rgba(255, 255, 255, 0.22);
+  border-left-color: #3b82f6;
+}
+
+.titlebar-admin-btn.is-admin {
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(52, 211, 153, 0.28);
+  border-left: 2px solid #10b981;
+}
+
+.titlebar-admin-btn.is-admin:hover {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.42);
+  border-left-color: #34d399;
+}
+
+.elevate-modal-desc {
+  font-size: 13px;
+  color: #b4bcc8;
+  line-height: 1.55;
+  margin-bottom: 14px;
+}
+
+.elevate-modal-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  font-size: 12px;
+  color: #cbd5e1;
+  margin-bottom: 18px;
+  user-select: none;
+}
+
+.elevate-modal-checkbox-row:hover {
+  border-color: var(--color-border-strong);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.elevate-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.elevate-modal-actions .btn {
+  width: auto !important;
+  padding: 9px 16px !important;
+}
+
+/* ── Activity History Modal (v1.3.1) ── */
+.activity-modal-card {
+  max-width: 680px !important;
+}
+
+.activity-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.activity-filter-pill {
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #8a8f98;
+  background: #0f1115;
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.activity-filter-pill:hover {
+  color: #f7f8f8;
+  border-color: var(--color-border-strong);
+}
+
+.activity-filter-pill.active {
+  color: #60a5fa;
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.45);
+}
+
+.activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.activity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  background: #0f1115;
+  border: 1px solid var(--color-border);
+}
+
+.activity-row-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.activity-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.activity-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border: 1px solid var(--color-border-strong);
+  background: #14171d;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.activity-badge.act-update    { color: #60a5fa; border-color: rgba(59, 130, 246, 0.35); background: rgba(59, 130, 246, 0.1); }
+.activity-badge.act-cleaner   { color: #34d399; border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.1); }
+.activity-badge.act-restore   { color: #c084fc; border-color: rgba(192, 132, 252, 0.35); background: rgba(192, 132, 252, 0.1); }
+.activity-badge.act-uninstall { color: #f87171; border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.1); }
+
+.activity-target {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f7f8f8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.activity-details {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #8a8f98;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.activity-row-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.activity-status-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border: 1px solid transparent;
+}
+
+.activity-status-pill.is-success { color: #34d399; background: rgba(52, 211, 153, 0.1); border-color: rgba(52, 211, 153, 0.3); }
+.activity-status-pill.is-error   { color: #f87171; background: rgba(248, 113, 113, 0.1); border-color: rgba(248, 113, 113, 0.3); }
+.activity-status-pill.is-warning { color: #fbbf24; background: rgba(251, 191, 36, 0.1); border-color: rgba(251, 191, 36, 0.3); }
+
+.activity-time {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #64748b;
+}
+
+.activity-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.activity-footer .btn {
+  width: auto !important;
+  padding: 7px 14px !important;
+}
+
+/* ── Global Minimalist Dark Scrollbars (all views & modals) ── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ── Topbar Quick Tools (Sources + Include Unknown attached to sort filter) ── */
+.topbar-quick-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+#main-updates-view .topbar-left .filters-container {
+  margin-left: 0 !important;
+}
+
+.topbar-quick-btn {
+  height: 36px !important;
+  width: auto !important;
+  padding: 0 12px !important;
+  gap: 7px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.btn-topbar-unknown {
+  color: #cbd5e1 !important;
+}
+
+.topbar-unknown-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #8a8f98;
+  border: 1px solid var(--color-border);
+}
+
+.btn-topbar-unknown.is-active {
+  background: rgba(59, 130, 246, 0.14) !important;
+  border-color: rgba(59, 130, 246, 0.45) !important;
+  color: #93c5fd !important;
+}
+
+.btn-topbar-unknown.is-active .topbar-unknown-pill {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: rgba(59, 130, 246, 0.45);
+  color: #60a5fa;
+}
+
+/* Sharp corners inside About & FAQ modal */
+.about-free-banner,
+.about-trust-pill,
+.about-faq-card,
+.about-version-pill {
+  border-radius: 0 !important;
+}
+
+/* Storage Cleaner Hero: Clean Minimalist Two-Metric Row */
+.cleaner-hero-metrics {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin: 4px 0 8px;
+}
+
+.cleaner-hero-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cleaner-hero-metric .cleaner-hero-size {
+  margin: 0 !important;
+  line-height: 1.05;
+}
+
+.cleaner-hero-size.is-selected {
+  color: #60a5fa;
+}
+
+.cleaner-hero-size.is-selected.is-empty {
+  color: #64748b;
+}
+
+.cleaner-hero-metric-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.cleaner-hero-metric-divider {
+  width: 1px;
+  height: 36px;
+  background: var(--color-border-strong);
+  flex-shrink: 0;
+}
+
+/* ── Background User Apps Table & Badges (v1.3.1) ── */
+.bgapps-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bgapps-name-cell .package-icon-wrapper {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bgapps-name-cell .app-icon-img,
+.bgapps-name-cell .app-icon-badge {
+  width: 26px !important;
+  height: 26px !important;
+  object-fit: contain;
+}
+
+.bgapps-name-cell .package-text-group {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.col-bgapps-procs {
+  width: 100px;
+  text-align: center !important;
+}
+
+.col-bgapps-ram {
+  width: 120px;
+  text-align: right !important;
+  font-family: var(--font-mono);
+}
+
+.col-bgapps-actions {
+  width: 240px;
+  text-align: right !important;
+}
+
+.bgapps-ram-pill {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: #60a5fa;
+  white-space: nowrap;
+}
+
+.bgapps-ram-pill.is-heavy {
+  color: #f87171;
+}
+
+.bgapps-startup-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  vertical-align: middle;
+}
+
+.bgapps-proc-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #8a8f98;
+}
+
+.bgapps-action-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.bgapps-action-row .btn {
+  width: auto !important;
+  padding: 5px 11px !important;
+  font-size: 11.5px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0;
+}
+
+#sidebar-bgapps-controls .cleaner-quick-select-row {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 6px !important;
+}
+
+#sidebar-bgapps-controls .cleaner-quick-select-row .btn {
+  width: 100% !important;
+  justify-content: center !important;
 }

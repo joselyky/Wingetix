@@ -191,24 +191,39 @@ function bindLanguageControls() {
   const menuToggleUnknown = document.getElementById('menu-toggle-unknown');
   const switchUnknown = document.getElementById('switch-unknown-versions');
   const menuUnknownLabel = document.getElementById('menu-unknown-label');
+  const btnTopbarUnknown = document.getElementById('btn-topbar-include-unknown');
+  const btnTopbarUnknownLabel = document.getElementById('btn-topbar-include-unknown-label');
+  const btnTopbarUnknownState = document.getElementById('btn-topbar-include-unknown-state');
   let includeUnknownEnabled = false;
 
   const syncUnknownToggleUI = () => {
     const isEs = window.i18n?.currentLang === 'es';
+    const tooltipText = isEs
+      ? 'Incluye apps de WinGet cuya versión instalada figura como "Unknown". Útil para descubrir más actualizaciones, aunque alguna app puede ya estar al día.'
+      : 'Includes WinGet apps whose installed version is reported as "Unknown". Useful to uncover extra updates, though some apps may already be up to date.';
     if (menuUnknownLabel) {
       menuUnknownLabel.textContent = isEs ? 'Incluir versiones desconocidas' : 'Include Unknown Versions';
     }
     const tooltipUnknown = document.getElementById('tooltip-unknown-versions');
     if (tooltipUnknown) {
-      tooltipUnknown.textContent = isEs
-        ? 'Incluye apps de WinGet cuya versión instalada figura como "Unknown". Útil para descubrir más actualizaciones, aunque alguna app puede ya estar al día.'
-        : 'Includes WinGet apps whose installed version is reported as "Unknown". Useful to uncover extra updates, though some apps may already be up to date.';
+      tooltipUnknown.textContent = tooltipText;
     }
     if (menuToggleUnknown) {
       menuToggleUnknown.setAttribute('aria-checked', includeUnknownEnabled ? 'true' : 'false');
     }
     if (switchUnknown) {
       switchUnknown.classList.toggle('on', includeUnknownEnabled);
+    }
+    if (btnTopbarUnknown) {
+      btnTopbarUnknown.classList.toggle('is-active', includeUnknownEnabled);
+      btnTopbarUnknown.setAttribute('aria-pressed', includeUnknownEnabled ? 'true' : 'false');
+      btnTopbarUnknown.title = tooltipText;
+    }
+    if (btnTopbarUnknownLabel) {
+      btnTopbarUnknownLabel.textContent = isEs ? 'Incluir Desconocidas' : 'Include Unknown';
+    }
+    if (btnTopbarUnknownState) {
+      btnTopbarUnknownState.textContent = includeUnknownEnabled ? 'ON' : 'OFF';
     }
   };
 
@@ -219,24 +234,231 @@ function bindLanguageControls() {
     }).catch(() => {});
   }
 
+  const toggleIncludeUnknownOption = async (fromDropdown = false) => {
+    includeUnknownEnabled = !includeUnknownEnabled;
+    syncUnknownToggleUI();
+    if (window.electronAPI?.saveAppSettings) {
+      await window.electronAPI.saveAppSettings({ includeUnknownUpdates: includeUnknownEnabled }).catch(() => {});
+    }
+    const isEs = window.i18n?.currentLang === 'es';
+    showToast(
+      includeUnknownEnabled
+        ? (isEs ? 'Activado --include-unknown. Re-escaneando...' : 'Enabled --include-unknown. Rescanning...')
+        : (isEs ? 'Desactivado --include-unknown. Re-escaneando...' : 'Disabled --include-unknown. Rescanning...'),
+      'info'
+    );
+    if (fromDropdown) setTimeout(() => closeDropdown(), 260);
+    if (!isUpdating) handleScan(true);
+  };
+
   if (menuToggleUnknown) {
-    menuToggleUnknown.addEventListener('click', async () => {
-      includeUnknownEnabled = !includeUnknownEnabled;
-      syncUnknownToggleUI();
-      if (window.electronAPI?.saveAppSettings) {
-        await window.electronAPI.saveAppSettings({ includeUnknownUpdates: includeUnknownEnabled }).catch(() => {});
+    menuToggleUnknown.addEventListener('click', () => toggleIncludeUnknownOption(true));
+  }
+
+  if (btnTopbarUnknown) {
+    btnTopbarUnknown.addEventListener('click', () => toggleIncludeUnknownOption(false));
+  }
+
+  // ── v1.3.1 (Issue #10): Administrator (UAC) Elevation & Always Run as Admin ──
+  const btnTitlebarAdmin = document.getElementById('btn-titlebar-admin');
+  const btnTitlebarAdminLabel = document.getElementById('btn-titlebar-admin-label');
+  window.__wingetixIsAdmin = false;
+  window.__wingetixAlwaysAdmin = false;
+
+  const syncAlwaysAdminUI = () => {
+    const isEs = window.i18n?.currentLang === 'es';
+    if (btnTitlebarAdmin) {
+      btnTitlebarAdmin.classList.toggle('is-admin', !!window.__wingetixIsAdmin);
+      if (window.__wingetixIsAdmin) {
+        if (btnTitlebarAdminLabel) btnTitlebarAdminLabel.textContent = 'ADMIN';
+        btnTitlebarAdmin.title = isEs
+          ? 'Ejecutando como Administrador (actualizaciones en lote sin avisos UAC repetidos)'
+          : 'Running as Administrator (unattended batch updates without repeated UAC prompts)';
+      } else {
+        if (btnTitlebarAdminLabel) btnTitlebarAdminLabel.textContent = isEs ? 'Ejecutar como Admin' : 'Run as Admin';
+        btnTitlebarAdmin.title = isEs
+          ? 'Haz clic para reiniciar Wingetix como Administrador una sola vez (evita avisos UAC repetidos)'
+          : 'Click to elevate Wingetix as Administrator once (avoids repeated UAC prompts during batch updates)';
       }
+    }
+  };
+
+  const runDirectBatchQueue = (packagesToRun) => {
+    if (!Array.isArray(packagesToRun) || packagesToRun.length === 0 || isUpdating) return;
+    setUIBusy(true, 'update');
+    currentActiveOperation = 'upgrade';
+    showCancelButton('update');
+    clearLog();
+    setupProgressTracking(packagesToRun.length);
+
+    window.electronAPI.removeAllListeners('winget:log');
+    window.electronAPI.removeAllListeners('winget:done');
+
+    let completed = 0;
+    window.electronAPI.onLog((data) => {
+      appendLog(data.type, data.text);
+      if (data.type === 'success' && data.text.includes('✔')) {
+        completed++;
+        updateProgress(completed, packagesToRun.length);
+      }
+    });
+    window.electronAPI.onDone((data) => {
+      hideCancelButton();
+      setUIBusy(false);
+      if (data.cancelled) {
+        hideProgress('Actualización cancelada', 'La operación fue cancelada por el usuario.');
+        setStatusBar(T('status_update_cancelled_title'), T('status_op_cancelled_user_sub'), 100, 'error');
+        showToast(T('toast_operation_cancelled'), 'warning');
+      } else if (data.success) {
+        hideProgress('Actualizaciones completadas', 'Todos los paquetes seleccionados fueron actualizados.');
+        showToast(T('toast_updates_completed'), 'success');
+        selectedPackageIds.clear();
+        setTimeout(handleScan, 1200);
+      } else {
+        setStatusBar('Actualización finalizada con advertencias', 'Algunas actualizaciones fallaron o fueron canceladas.', 100, 'error');
+        showToast(T('toast_updates_failed'), 'error');
+      }
+      updateStats();
+    });
+    window.electronAPI.upgradePackages(packagesToRun);
+  };
+
+  if (window.electronAPI?.getElevationStatus) {
+    window.electronAPI.getElevationStatus().then(async (st) => {
+      window.__wingetixIsAdmin = !!st?.isAdmin;
+      window.__wingetixAlwaysAdmin = !!st?.alwaysRunAsAdmin;
+      syncAlwaysAdminUI();
+
+      // Auto-resume batch update queue after elevated relaunch
+      if (window.electronAPI?.consumePendingElevatedQueue) {
+        const qRes = await window.electronAPI.consumePendingElevatedQueue().catch(() => null);
+        const pendingPkgs = qRes?.packages || [];
+        if (pendingPkgs.length > 0) {
+          const isEs = window.i18n?.currentLang === 'es';
+          showToast(
+            isEs
+              ? `Ejecutando como Administrador — reanudando actualización (${pendingPkgs.length} apps)...`
+              : `Elevated as Administrator — resuming batch update (${pendingPkgs.length} apps)...`,
+            'success'
+          );
+          setTimeout(() => runDirectBatchQueue(pendingPkgs), 600);
+        }
+      }
+    }).catch(() => {});
+  }
+
+  if (btnTitlebarAdmin) {
+    btnTitlebarAdmin.addEventListener('click', async () => {
       const isEs = window.i18n?.currentLang === 'es';
+      if (window.__wingetixIsAdmin) {
+        showToast(
+          isEs ? 'Wingetix ya se está ejecutando como Administrador.' : 'Wingetix is already running as Administrator.',
+          'success'
+        );
+        return;
+      }
+      if (!window.electronAPI?.relaunchElevated) return;
       showToast(
-        includeUnknownEnabled
-          ? (isEs ? 'Activado --include-unknown. Re-escaneando...' : 'Enabled --include-unknown. Rescanning...')
-          : (isEs ? 'Desactivado --include-unknown. Re-escaneando...' : 'Disabled --include-unknown. Rescanning...'),
+        isEs ? 'Solicitando permisos de Administrador (UAC)...' : 'Requesting Administrator privileges (UAC)...',
         'info'
       );
-      setTimeout(() => closeDropdown(), 260);
-      if (!isUpdating) handleScan(true);
+      const r = await window.electronAPI.relaunchElevated({}).catch(() => null);
+      if (!r?.success) {
+        showToast(
+          isEs ? 'Elevación UAC cancelada.' : 'UAC elevation cancelled.',
+          'warning'
+        );
+      }
     });
   }
+
+  window.__maybePromptBatchElevation = (packagesList, proceedFn) => {
+    const pkgs = Array.isArray(packagesList) ? packagesList : [];
+    // If already Administrator or single-app update, proceed immediately without modal
+    if (window.__wingetixIsAdmin || pkgs.length < 2 || !window.electronAPI?.relaunchElevated) {
+      proceedFn();
+      return;
+    }
+
+    const modal = document.getElementById('modal-elevate-batch');
+    if (!modal) {
+      proceedFn();
+      return;
+    }
+
+    const isEs = window.i18n?.currentLang === 'es';
+    const titleEl = document.getElementById('elevate-modal-title');
+    const subEl = document.getElementById('elevate-modal-sub');
+    const descEl = document.getElementById('elevate-modal-desc');
+    const alwaysLbl = document.getElementById('elevate-always-label');
+    const chkAlways = document.getElementById('chk-elevate-always-admin');
+    const btnContinue = document.getElementById('btn-elevate-continue');
+    const btnConfirm = document.getElementById('btn-elevate-confirm');
+    const btnClose = document.getElementById('btn-close-elevate-modal');
+
+    if (titleEl) titleEl.textContent = isEs ? '¿Elevar a Administrador una sola vez?' : 'Elevate to Administrator Once?';
+    if (subEl) subEl.textContent = isEs
+      ? 'Evita tener que pulsar "Sí" en cada instalador del lote.'
+      : 'Avoid clicking "Yes" repeatedly for every installer in your batch queue.';
+    if (descEl) descEl.textContent = isEs
+      ? `Wingetix se está ejecutando sin permisos de Administrador. Al actualizar ${pkgs.length} aplicaciones en lote, Windows puede pedir UAC para cada instalador. Si elevas una sola vez ahora, la cola se reanudará automáticamente sin interrupciones.`
+      : `Wingetix is currently running without Administrator privileges. Updating ${pkgs.length} apps in a batch may trigger repeated Windows UAC prompts. Elevating once now will automatically resume this exact update queue unattended.`;
+    if (alwaysLbl) alwaysLbl.textContent = isEs
+      ? 'Ejecutar siempre Wingetix como Administrador (editable en el menú superior)'
+      : 'Always launch Wingetix as Administrator (can be changed in the top-left menu)';
+    if (btnContinue) btnContinue.textContent = isEs ? 'Seguir sin Admin' : 'Continue Without Admin';
+    if (btnConfirm) {
+      btnConfirm.disabled = false;
+      btnConfirm.textContent = isEs ? 'Elevar una vez y Actualizar' : 'Elevate Once & Update';
+    }
+    if (chkAlways) chkAlways.checked = !!window.__wingetixAlwaysAdmin;
+
+    const closeModal = () => modal.classList.add('hidden');
+    if (btnClose) btnClose.onclick = closeModal;
+    modal.onclick = (e) => { if (e.target === modal) closeModal(); };
+
+    if (btnContinue) {
+      btnContinue.onclick = () => {
+        closeModal();
+        proceedFn();
+      };
+    }
+
+    if (btnConfirm) {
+      btnConfirm.onclick = async () => {
+        btnConfirm.disabled = true;
+        btnConfirm.textContent = isEs ? 'Elevando...' : 'Elevating...';
+        const saveAlways = !!(chkAlways && chkAlways.checked);
+        const normalizedPkgs = pkgs.map(pkg => ({
+          id: pkg.id,
+          name: pkg.name || pkg.id,
+          version: pkg.version || '',
+          available: pkg.available || '',
+          iconBase64: pkg.iconBase64 || '',
+          source: pkg.source || 'winget',
+          githubRepo: pkg.githubRepo || '',
+          assetName: pkg.assetName || '',
+          assetUrl: pkg.assetUrl || '',
+          releaseUrl: pkg.releaseUrl || '',
+          sizeMb: pkg.sizeMb || 0
+        }));
+        const res = await window.electronAPI.relaunchElevated({
+          pendingPackages: normalizedPkgs,
+          alwaysRunAsAdmin: saveAlways
+        }).catch(() => null);
+        if (!res?.success) {
+          btnConfirm.disabled = false;
+          btnConfirm.textContent = isEs ? 'Elevar una vez y Actualizar' : 'Elevate Once & Update';
+          showToast(
+            isEs ? 'Elevación UAC cancelada. Puedes pulsar "Seguir sin Admin".' : 'UAC elevation cancelled. You can click "Continue Without Admin".',
+            'warning'
+          );
+        }
+      };
+    }
+
+    modal.classList.remove('hidden');
+  };
 
   // GitHub repository link
   if (menuOpenGithub) {
@@ -766,14 +988,17 @@ async function handleExportPackages() {
       return;
     }
     if (res.success) {
-      showToast('Lista exportada con éxito.', 'success');
+      const isEs = window.i18n?.currentLang === 'es';
+      showToast(isEs ? 'Lista exportada con éxito.' : 'Package list exported successfully.', 'success');
       setStatusBar('Exportación completada', `Archivo guardado en: ${res.filePath}`, 100, 'idle');
     } else {
-      showToast(`Error al exportar: ${res.error || 'Código ' + res.code}`, 'error');
+      const isEs = window.i18n?.currentLang === 'es';
+      showToast(isEs ? `Error al exportar: ${res.error || 'Código ' + res.code}` : `Export failed: ${res.error || 'Code ' + res.code}`, 'error');
       setStatusBar('Error al exportar', res.error || 'Fallo de WinGet', 0, 'error');
     }
   } catch (err) {
-    showToast(`Error inesperado: ${err.message}`, 'error');
+    const isEs = window.i18n?.currentLang === 'es';
+    showToast(isEs ? `Error inesperado: ${err.message}` : `Unexpected error: ${err.message}`, 'error');
   }
 }
 
@@ -786,16 +1011,18 @@ async function handleImportPackages() {
       resetStatusBar();
       return;
     }
+    const isEs = window.i18n?.currentLang === 'es';
     if (res.success) {
-      showToast('Importación e instalación completada.', 'success');
+      showToast(isEs ? 'Importación e instalación completada.' : 'Import and installation completed.', 'success');
       setStatusBar('Importación completada', `Paquetes instalados desde: ${res.filePath}`, 100, 'idle');
       handleScan(true);
     } else {
-      showToast(`Error al importar: ${res.error || 'Código ' + res.code}`, 'error');
+      showToast(isEs ? `Error al importar: ${res.error || 'Código ' + res.code}` : `Import failed: ${res.error || 'Code ' + res.code}`, 'error');
       setStatusBar('Error al importar', res.error || 'Fallo de WinGet', 0, 'error');
     }
   } catch (err) {
-    showToast(`Error inesperado: ${err.message}`, 'error');
+    const isEs = window.i18n?.currentLang === 'es';
+    showToast(isEs ? `Error inesperado: ${err.message}` : `Unexpected error: ${err.message}`, 'error');
   }
 }
 
@@ -943,6 +1170,20 @@ function bindQueueEvents() {
   if (window.electronAPI && window.electronAPI.onQueueUpdate) {
     window.electronAPI.onQueueUpdate(data => {
       updateQueueUI(data);
+      if (data && (data.status === 'completed' || data.status === 'done' || data.status === 'error')) {
+        const qItem = (currentQueueItems || []).find(q => q.id === data.pkgId);
+        const name = qItem?.name || data.pkgId || 'Package';
+        const verTransition = (qItem?.version && qItem?.available)
+          ? `${qItem.version} → ${qItem.available}`
+          : (qItem?.available || '');
+        const isErr = data.status === 'error';
+        logActivityEvent({
+          action: 'update',
+          target: name,
+          details: isErr ? (data.message || verTransition || 'Update failed') : (verTransition || data.message || 'Updated'),
+          status: isErr ? 'error' : 'success'
+        });
+      }
     });
   }
 
@@ -1697,6 +1938,53 @@ async function handleScan(manualTrigger = false) {
   }
 }
 
+// ─── Optional Pre-Update Restore Point Toggle ─────────────────────────────────
+(function initUpdateRestorePointToggle() {
+  const init = () => {
+    const chk = document.getElementById('chk-update-restore-point');
+    if (!chk) return;
+    chk.checked = localStorage.getItem('wingetix_update_restore_point') === 'true';
+    chk.addEventListener('change', () => {
+      localStorage.setItem('wingetix_update_restore_point', chk.checked ? 'true' : 'false');
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+
+async function maybeCreatePreUpdateRestorePoint(packages) {
+  const chk = document.getElementById('chk-update-restore-point');
+  if (!chk || !chk.checked || !Array.isArray(packages) || packages.length < 2) return;
+  const isEs = !!(window.i18n && window.i18n.currentLang === 'es');
+  const desc = `Wingetix - Batch Update (${packages.length} apps)`;
+  setStatusBar(
+    isEs ? 'Creando punto de restauración previo...' : 'Creating pre-update restore point...',
+    isEs ? `Protegiendo el sistema antes de actualizar ${packages.length} apps...` : `Creating safety snapshot before updating ${packages.length} apps...`,
+    4,
+    'busy'
+  );
+  showToast(
+    isEs ? `Creando punto de restauración antes de actualizar ${packages.length} apps...` : `Creating restore point before updating ${packages.length} apps...`,
+    'info'
+  );
+  try {
+    const res = await window.electronAPI.createRestorePoint(desc);
+    if (res && res.success) {
+      showToast(isEs ? 'Punto de restauración creado. Iniciando actualizaciones...' : 'Restore point created. Starting updates...', 'success');
+      if (typeof logActivityEvent === 'function') {
+        logActivityEvent({ action: 'restore', target: desc, status: 'success' });
+      }
+    } else {
+      showToast(
+        isEs ? 'No se pudo crear el punto de restauración (continuando con las actualizaciones)...' : 'Restore point skipped (continuing with updates)...',
+        'warning'
+      );
+    }
+  } catch (_) {
+    // Non-blocking: always continue with updates
+  }
+}
+
 // ─── Update Selected Packages ──────────────────────────────────────────────────
 function handleUpdateSelected() {
   if (isUpdating) return;
@@ -1711,11 +1999,12 @@ function handleUpdateSelected() {
     return;
   }
 
-  const proceedWithUpdateSelected = () => {
+  const proceedWithUpdateSelected = async () => {
     setUIBusy(true, 'update');
     currentActiveOperation = 'upgrade';
     showCancelButton('update');
     clearLog();
+    await maybeCreatePreUpdateRestorePoint(selectedPackages);
     setupProgressTracking(selectedPackages.length, 'Actualizando paquetes');
 
     // Clean up previous listeners
@@ -1764,7 +2053,11 @@ function handleUpdateSelected() {
     window.electronAPI.upgradePackages(selectedPackages);
   };
 
-  proceedWithUpdateSelected();
+  if (typeof window.__maybePromptBatchElevation === 'function') {
+    window.__maybePromptBatchElevation(selectedPackages, proceedWithUpdateSelected);
+  } else {
+    proceedWithUpdateSelected();
+  }
 }
 
 // ─── Update All Packages ───────────────────────────────────────────────────────
@@ -1784,11 +2077,12 @@ function handleUpdateAll() {
     return;
   }
 
-  const proceedWithUpdateAll = () => {
+  const proceedWithUpdateAll = async () => {
     setUIBusy(true, 'update');
     currentActiveOperation = 'upgrade';
     showCancelButton('update');
     clearLog();
+    await maybeCreatePreUpdateRestorePoint(activePackages);
     setupProgressTracking(activePackages.length, 'Actualizando pestaña');
 
     // Clean up previous listeners
@@ -1844,7 +2138,11 @@ function handleUpdateAll() {
     })));
   };
 
-  proceedWithUpdateAll();
+  if (typeof window.__maybePromptBatchElevation === 'function') {
+    window.__maybePromptBatchElevation(activePackages, proceedWithUpdateAll);
+  } else {
+    proceedWithUpdateAll();
+  }
 }
 
 // ─── Update Everything (Global All) ───────────────────────────────────────────
@@ -1856,10 +2154,12 @@ function handleUpdateEverything() {
   const warningMsg = T('confirm_update_everything_msg', { count: safePackages.length });
 
   showConfirmationModal(warningMsg, () => {
+    const startAll = async () => {
     setUIBusy(true, 'update');
     currentActiveOperation = 'upgrade';
     showCancelButton('update');
     clearLog();
+    await maybeCreatePreUpdateRestorePoint(safePackages);
     setupProgressTracking(safePackages.length);
 
     // Clean up previous listeners
@@ -1898,7 +2198,7 @@ function handleUpdateEverything() {
       updateStats();
     });
 
-    window.electronAPI.upgradePackages(allPackages.map(pkg => ({
+    window.electronAPI.upgradePackages(safePackages.map(pkg => ({
       id: pkg.id,
       name: pkg.name || pkg.id,
       version: pkg.version || '',
@@ -1906,6 +2206,12 @@ function handleUpdateEverything() {
       iconBase64: pkg.iconBase64 || '',
       source: pkg.source || 'winget'
     })));
+    };
+    if (typeof window.__maybePromptBatchElevation === 'function') {
+      window.__maybePromptBatchElevation(safePackages, startAll);
+    } else {
+      startAll();
+    }
   });
 }
 
@@ -3882,6 +4188,7 @@ function bindNavigation() {
   const navRestore = document.getElementById('nav-restore');
   const navCleaner = document.getElementById('nav-cleaner');
   const navBundles = document.getElementById('nav-bundles');
+  const navBgApps = document.getElementById('nav-bgapps');
 
   const sidebarUpdatesControls = document.getElementById('sidebar-updates-controls');
   const sidebarUninstallerControls = document.getElementById('sidebar-uninstaller-controls');
@@ -3889,6 +4196,7 @@ function bindNavigation() {
   const sidebarRestoreControls = document.getElementById('sidebar-restore-controls');
   const sidebarCleanerControls = document.getElementById('sidebar-cleaner-controls');
   const sidebarBundlesControls = document.getElementById('sidebar-bundles-controls');
+  const sidebarBgAppsControls = document.getElementById('sidebar-bgapps-controls');
 
   const mainUpdatesView = document.getElementById('main-updates-view');
   const mainUninstallerView = document.getElementById('main-uninstaller-view');
@@ -3896,6 +4204,7 @@ function bindNavigation() {
   const mainRestoreView = document.getElementById('main-restore-view');
   const mainCleanerView = document.getElementById('main-cleaner-view');
   const mainBundlesView = document.getElementById('main-bundles-view');
+  const mainBgAppsView = document.getElementById('main-bgapps-view');
 
   const switchView = (target) => {
     currentMainView = target;
@@ -3905,6 +4214,7 @@ function bindNavigation() {
     if (navRestore) navRestore.classList.toggle('active', target === 'restore');
     if (navCleaner) navCleaner.classList.toggle('active', target === 'cleaner');
     if (navBundles) navBundles.classList.toggle('active', target === 'bundles');
+    if (navBgApps) navBgApps.classList.toggle('active', target === 'bgapps');
 
     if (sidebarUpdatesControls) sidebarUpdatesControls.classList.toggle('hidden', target !== 'updates');
     if (sidebarUninstallerControls) sidebarUninstallerControls.classList.toggle('hidden', target !== 'uninstaller');
@@ -3912,6 +4222,7 @@ function bindNavigation() {
     if (sidebarRestoreControls) sidebarRestoreControls.classList.toggle('hidden', target !== 'restore');
     if (sidebarCleanerControls) sidebarCleanerControls.classList.toggle('hidden', target !== 'cleaner');
     if (sidebarBundlesControls) sidebarBundlesControls.classList.toggle('hidden', target !== 'bundles');
+    if (sidebarBgAppsControls) sidebarBgAppsControls.classList.toggle('hidden', target !== 'bgapps');
 
     if (mainUpdatesView) mainUpdatesView.classList.toggle('hidden', target !== 'updates');
     if (mainUninstallerView) mainUninstallerView.classList.toggle('hidden', target !== 'uninstaller');
@@ -3919,6 +4230,7 @@ function bindNavigation() {
     if (mainRestoreView) mainRestoreView.classList.toggle('hidden', target !== 'restore');
     if (mainCleanerView) mainCleanerView.classList.toggle('hidden', target !== 'cleaner');
     if (mainBundlesView) mainBundlesView.classList.toggle('hidden', target !== 'bundles');
+    if (mainBgAppsView) mainBgAppsView.classList.toggle('hidden', target !== 'bgapps');
 
     if (target === 'uninstaller' && allInstalledApps.length === 0) {
       handleScanInstalled();
@@ -3944,6 +4256,9 @@ function bindNavigation() {
       }
       renderBundlesTable();
     }
+    if (target === 'bgapps' && typeof window.__scanBackgroundApps === 'function') {
+      window.__scanBackgroundApps();
+    }
   };
 
   if (navUpdates) navUpdates.addEventListener('click', () => switchView('updates'));
@@ -3952,6 +4267,7 @@ function bindNavigation() {
   if (navRestore) navRestore.addEventListener('click', () => switchView('restore'));
   if (navCleaner) navCleaner.addEventListener('click', () => switchView('cleaner'));
   if (navBundles) navBundles.addEventListener('click', () => switchView('bundles'));
+  if (navBgApps) navBgApps.addEventListener('click', () => switchView('bgapps'));
 }
 
 function bindUninstallerControls() {
@@ -6103,6 +6419,43 @@ function bindRestoreControls() {
     });
   }
 
+  const btnDeleteSelected = document.getElementById('btn-delete-selected-restore');
+  if (btnDeleteSelected) {
+    btnDeleteSelected.addEventListener('click', () => {
+      const ids = Array.from(selectedRestoreIds);
+      if (ids.length === 0) return;
+      const isEs = !!(window.i18n && window.i18n.currentLang === 'es');
+      const msg = isEs
+        ? `¿Seguro que quieres eliminar los ${ids.length} puntos de restauración seleccionados?\n\nEsta acción se ejecutará en un solo paso (un único aviso de Administrador si es necesario) y no se puede deshacer.`
+        : `Are you sure you want to delete the ${ids.length} selected restore points?\n\nThis will run in a single batch (one Administrator prompt if needed) and cannot be undone.`;
+      const btnTxt = isEs ? `Eliminar (${ids.length})` : `Delete (${ids.length})`;
+      showConfirmationModal(
+        msg,
+        () => {
+          handleDeleteSelectedRestorePoints(ids);
+        },
+        0,
+        btnTxt
+      );
+    });
+  }
+
+  const chkAllRestoreHeader = document.getElementById('chk-all-restore-header');
+  if (chkAllRestoreHeader) {
+    chkAllRestoreHeader.addEventListener('change', (e) => {
+      const checked = !!e.target.checked;
+      const visible = filteredRestorePoints || [];
+      visible.forEach(p => {
+        const seq = Number(p.sequenceNumber);
+        if (!Number.isNaN(seq)) {
+          if (checked) selectedRestoreIds.add(seq);
+          else selectedRestoreIds.delete(seq);
+        }
+      });
+      renderRestorePointsList(filteredRestorePoints);
+    });
+  }
+
   const btnDeleteAll = document.getElementById('btn-delete-all-restore');
   if (btnDeleteAll) {
     btnDeleteAll.addEventListener('click', () => {
@@ -6172,7 +6525,8 @@ async function handleLoadRestorePoints(elevate = false, keepStatus = false) {
     }
 
     if (!res.success) {
-      showToast(`Error al obtener puntos: ${res.error || 'Desconocido'}`, 'error');
+      const isEs = !!(window.i18n && window.i18n.currentLang === 'es');
+      showToast(isEs ? `Error al obtener puntos: ${res.error || 'Desconocido'}` : `Failed to load restore points: ${res.error || 'Unknown'}`, 'error');
       if (stateEmpty) stateEmpty.classList.remove('hidden');
       if (!keepStatus) resetStatusBar();
       return;
@@ -6243,6 +6597,38 @@ function formatRestoreDate(rawDate) {
   return rawDate;
 }
 
+const selectedRestoreIds = new Set();
+
+function syncRestoreSelectionUI() {
+  const btnDeleteSelected = document.getElementById('btn-delete-selected-restore');
+  const btnDeleteSelectedLabel = document.getElementById('btn-delete-selected-restore-label');
+  const chkAllHeader = document.getElementById('chk-all-restore-header');
+
+  const count = selectedRestoreIds.size;
+  const isEs = !!(window.i18n && window.i18n.currentLang === 'es');
+
+  if (btnDeleteSelected) {
+    btnDeleteSelected.classList.toggle('hidden', count === 0);
+  }
+  if (btnDeleteSelectedLabel) {
+    btnDeleteSelectedLabel.textContent = isEs
+      ? `Eliminar Seleccionados (${count})`
+      : `Delete Selected (${count})`;
+  }
+
+  if (chkAllHeader) {
+    const visible = filteredRestorePoints || [];
+    if (visible.length === 0) {
+      chkAllHeader.checked = false;
+      chkAllHeader.indeterminate = false;
+    } else {
+      const selectedVisible = visible.filter(p => selectedRestoreIds.has(Number(p.sequenceNumber))).length;
+      chkAllHeader.checked = selectedVisible > 0 && selectedVisible === visible.length;
+      chkAllHeader.indeterminate = selectedVisible > 0 && selectedVisible < visible.length;
+    }
+  }
+}
+
 function renderRestorePointsList(points) {
   const tbody = document.getElementById('restore-tbody');
   const tableWrapper = document.getElementById('restore-table-wrapper');
@@ -6250,9 +6636,16 @@ function renderRestorePointsList(points) {
 
   if (!tbody || !tableWrapper) return;
 
+  // Prune any selected IDs that no longer exist in allRestorePoints
+  const validIds = new Set((allRestorePoints || []).map(p => Number(p.sequenceNumber)));
+  for (const id of Array.from(selectedRestoreIds)) {
+    if (!validIds.has(id)) selectedRestoreIds.delete(id);
+  }
+
   if (!points || points.length === 0) {
     tableWrapper.classList.add('hidden');
     if (stateEmpty) stateEmpty.classList.remove('hidden');
+    syncRestoreSelectionUI();
     return;
   }
 
@@ -6265,8 +6658,10 @@ function renderRestorePointsList(points) {
   const sorted = [...points].sort((a, b) => (b.sequenceNumber || 0) - (a.sequenceNumber || 0));
 
   sorted.forEach(p => {
+    const seqNum = Number(p.sequenceNumber);
+    const isSelected = selectedRestoreIds.has(seqNum);
     const tr = document.createElement('tr');
-    tr.className = 'package-row';
+    tr.className = isSelected ? 'package-row selected' : 'package-row';
 
     // Type pill class & translated display text
     let typeClass = 'type-checkpoint';
@@ -6284,6 +6679,9 @@ function renderRestorePointsList(points) {
     const deleteTooltipText = window.i18n ? window.i18n.t('btn_delete_point_tooltip') : 'Delete this restore point to free up disk space';
 
     tr.innerHTML = `
+      <td class="col-check">
+        <input type="checkbox" class="custom-checkbox restore-checkbox" data-seq="${p.sequenceNumber}" ${isSelected ? 'checked' : ''} aria-label="Select restore point #${p.sequenceNumber}" />
+      </td>
       <td class="col-restore-num">
         <span class="restore-num-pill">#${p.sequenceNumber}</span>
       </td>
@@ -6309,6 +6707,27 @@ function renderRestorePointsList(points) {
         </div>
       </td>
     `;
+
+    const chk = tr.querySelector('.restore-checkbox');
+    const toggleRowSelection = (checked) => {
+      if (checked) selectedRestoreIds.add(seqNum);
+      else selectedRestoreIds.delete(seqNum);
+      tr.classList.toggle('selected', checked);
+      if (chk) chk.checked = checked;
+      syncRestoreSelectionUI();
+    };
+
+    if (chk) {
+      chk.addEventListener('change', (e) => {
+        e.stopPropagation();
+        toggleRowSelection(!!e.target.checked);
+      });
+    }
+
+    tr.addEventListener('click', (e) => {
+      if (e.target.closest('button') || e.target.closest('input')) return;
+      toggleRowSelection(!selectedRestoreIds.has(seqNum));
+    });
 
     const btnRestoreItem = tr.querySelector('.btn-restore-item');
     if (btnRestoreItem) {
@@ -6340,11 +6759,14 @@ function renderRestorePointsList(points) {
 
     tbody.appendChild(tr);
   });
+
+  syncRestoreSelectionUI();
 }
 
 async function handleCreateRestorePoint(description) {
   if (isUpdating) return;
-  const desc = (description || 'Wingetix - Punto manual').trim();
+  const isEs = !!(window.i18n && window.i18n.currentLang === 'es');
+  const desc = (description || (isEs ? 'Wingetix - Punto manual' : 'Wingetix - Manual Restore Point')).trim();
 
   isUpdating = true;
   setUIBusy(true);
@@ -6352,7 +6774,12 @@ async function handleCreateRestorePoint(description) {
   // Progressive forward progression: always moving forward from 6% to 94%
   let currentPct = 6;
   setStatusBar('Creando punto de restauración...', 'Iniciando servicio de instantáneas de Windows (VSS)...', currentPct, 'busy');
-  showToast('Iniciando creación del punto de restauración (confirma el aviso de Windows si aparece)...', 'info');
+  showToast(
+    isEs
+      ? 'Iniciando creación del punto de restauración (confirma el aviso de Windows si aparece)...'
+      : 'Creating restore point (accept the Windows Administrator prompt if shown)...',
+    'info'
+  );
 
   const progressTimer = setInterval(() => {
     if (currentPct < 26) {
@@ -6360,7 +6787,7 @@ async function handleCreateRestorePoint(description) {
       setStatusBar('Creando punto de restauración...', 'Verificando volumen de protección del sistema...', currentPct, 'busy');
     } else if (currentPct < 65) {
       currentPct += 3;
-      setStatusBar('Creando punto de restauración...', `Creando instantánea: "${desc}"`, currentPct, 'busy');
+      setStatusBar('Creando punto de restauración...', isEs ? `Creando instantánea: "${desc}"` : `Creating snapshot: "${desc}"`, currentPct, 'busy');
     } else if (currentPct < 85) {
       currentPct += 2;
       setStatusBar('Creando punto de restauración...', 'Escribiendo catálogo y registrando estado del sistema...', currentPct, 'busy');
@@ -6375,18 +6802,24 @@ async function handleCreateRestorePoint(description) {
     clearInterval(progressTimer);
 
     if (res.success) {
-      setStatusBar('Punto de restauración creado', `Instantánea creada: "${desc}"`, 100, 'idle');
-      showToast('Punto de restauración creado con éxito.', 'success');
+      setStatusBar('Punto de restauración creado', isEs ? `Instantánea creada: "${desc}"` : `Snapshot created: "${desc}"`, 100, 'idle');
+      showToast(isEs ? 'Punto de restauración creado con éxito.' : 'Restore point created successfully.', 'success');
+      logActivityEvent({ action: 'restore', target: desc, details: 'Manual restore point created', status: 'success' });
       // Give the user a moment to see the 100% completion before refreshing points list silently
       await new Promise(r => setTimeout(r, 650));
       await handleLoadRestorePoints(true, true);
     } else {
-      showToast(`No se pudo crear el punto: ${res.error || 'Error desconocido'}`, 'error');
-      setStatusBar('Error al crear punto', res.error || 'Fallo del sistema', 0, 'error');
+      showToast(
+        isEs
+          ? `No se pudo crear el punto: ${res.error || 'Error desconocido'}`
+          : `Could not create restore point: ${res.error || 'Unknown error'}`,
+        'error'
+      );
+      setStatusBar(isEs ? 'Error al crear punto' : 'Failed to create restore point', res.error || (isEs ? 'Fallo del sistema' : 'System error'), 0, 'error');
     }
   } catch (err) {
     clearInterval(progressTimer);
-    showToast(`Error inesperado: ${err.message}`, 'error');
+    showToast(isEs ? `Error inesperado: ${err.message}` : `Unexpected error: ${err.message}`, 'error');
     resetStatusBar();
   } finally {
     isUpdating = false;
@@ -6399,17 +6832,23 @@ async function handleDeleteRestorePoint(sequenceNumber, description) {
   const seq = parseInt(sequenceNumber, 10);
   if (isNaN(seq) || seq <= 0) return;
 
+  const isEs = !!(window.i18n && window.i18n.currentLang === 'es');
   isUpdating = true;
   setUIBusy(true);
 
   let delPct = 12;
-  setStatusBar('Eliminando punto de restauración...', `Localizando instantánea #${seq}...`, delPct, 'busy');
-  showToast(`Eliminando punto de restauración #${seq}... (Acepta el diálogo de Administrador si aparece)`, 'info');
+  setStatusBar('Eliminando punto de restauración...', isEs ? `Localizando instantánea #${seq}...` : `Locating snapshot #${seq}...`, delPct, 'busy');
+  showToast(
+    isEs
+      ? `Eliminando punto de restauración #${seq}... (Acepta el diálogo de Administrador si aparece)`
+      : `Deleting restore point #${seq}... (Accept the Administrator prompt if shown)`,
+    'info'
+  );
 
   const delTimer = setInterval(() => {
     if (delPct < 85) {
       delPct += 14;
-      setStatusBar('Eliminando punto de restauración...', `Purgando instantánea #${seq}: ${description || ''}`, delPct, 'busy');
+      setStatusBar('Eliminando punto de restauración...', isEs ? `Purgando instantánea #${seq}: ${description || ''}` : `Purging snapshot #${seq}: ${description || ''}`, delPct, 'busy');
     }
   }, 350);
 
@@ -6418,17 +6857,109 @@ async function handleDeleteRestorePoint(sequenceNumber, description) {
     clearInterval(delTimer);
 
     if (res.success) {
-      setStatusBar('Punto de restauración eliminado', `Instantánea #${seq} eliminada con éxito`, 100, 'idle');
-      showToast(res.message || `Punto #${seq} eliminado con éxito.`, 'success');
+      setStatusBar('Punto de restauración eliminado', isEs ? `Instantánea #${seq} eliminada con éxito` : `Snapshot #${seq} deleted successfully`, 100, 'idle');
+      showToast(
+        isEs ? `Punto de restauración #${seq} eliminado con éxito.` : `Restore point #${seq} deleted successfully.`,
+        'success'
+      );
       await new Promise(r => setTimeout(r, 500));
       await handleLoadRestorePoints(true, true);
     } else {
-      showToast(`No se pudo eliminar el punto: ${res.error || 'Operación cancelada'}`, 'error');
+      showToast(
+        isEs
+          ? `No se pudo eliminar el punto: ${res.error || 'Operación cancelada'}`
+          : `Could not delete restore point: ${res.error || 'Operation cancelled'}`,
+        'error'
+      );
       resetStatusBar();
     }
   } catch (err) {
     clearInterval(delTimer);
-    showToast(`Error inesperado: ${err.message}`, 'error');
+    showToast(isEs ? `Error inesperado: ${err.message}` : `Unexpected error: ${err.message}`, 'error');
+    resetStatusBar();
+  } finally {
+    isUpdating = false;
+    setUIBusy(false);
+  }
+}
+
+async function handleDeleteSelectedRestorePoints(sequenceNumbers) {
+  if (isUpdating || !Array.isArray(sequenceNumbers) || sequenceNumbers.length === 0) return;
+  isUpdating = true;
+  setUIBusy(true);
+
+  const total = sequenceNumbers.length;
+  const isEs = !!(window.i18n && window.i18n.currentLang === 'es');
+  let delPct = 12;
+
+  setStatusBar(
+    isEs ? `Eliminando ${total} puntos de restauración...` : `Deleting ${total} restore points...`,
+    isEs ? 'Ejecutando borrado en lote con un solo paso...' : 'Running single-batch deletion...',
+    delPct,
+    'busy'
+  );
+  showToast(
+    isEs
+      ? `Eliminando ${total} puntos de restauración en lote... (Acepta el aviso de Administrador si aparece)`
+      : `Deleting ${total} restore points in batch... (Accept the Administrator prompt if shown)`,
+    'info'
+  );
+
+  const delTimer = setInterval(() => {
+    if (delPct < 88) {
+      delPct += 12;
+      setStatusBar(
+        isEs ? `Eliminando ${total} puntos de restauración...` : `Deleting ${total} restore points...`,
+        isEs ? 'Purgando instantáneas VSS seleccionadas...' : 'Purging selected VSS snapshots...',
+        delPct,
+        'busy'
+      );
+    }
+  }, 380);
+
+  try {
+    const res = await window.electronAPI.deleteRestorePointsBatch(sequenceNumbers);
+    clearInterval(delTimer);
+
+    if (res.success) {
+      selectedRestoreIds.clear();
+      syncRestoreSelectionUI();
+      const deletedCount = res.deleted ?? total;
+      const failedCount = res.failed ?? 0;
+      const msg = isEs
+        ? (failedCount > 0
+            ? `${deletedCount} de ${total} puntos eliminados (${failedCount} no se pudieron borrar).`
+            : `${deletedCount} puntos de restauración eliminados con éxito.`)
+        : (failedCount > 0
+            ? `Deleted ${deletedCount} of ${total} restore points (${failedCount} failed).`
+            : `Successfully deleted ${deletedCount} restore points.`);
+      setStatusBar(
+        isEs ? 'Puntos eliminados' : 'Restore points deleted',
+        msg,
+        100,
+        'idle'
+      );
+      showToast(msg, failedCount > 0 ? 'warning' : 'success');
+      logActivityEvent({
+        action: 'restore',
+        target: `Batch delete (${deletedCount}/${total} points)`,
+        details: `IDs: #${sequenceNumbers.join(', #')}`,
+        status: failedCount > 0 ? 'warning' : 'success'
+      });
+      await new Promise(r => setTimeout(r, 500));
+      await handleLoadRestorePoints(true, true);
+    } else {
+      showToast(
+        isEs
+          ? `No se pudieron eliminar los puntos: ${res.error || 'Operación cancelada'}`
+          : `Could not delete restore points: ${res.error || 'Operation cancelled'}`,
+        'error'
+      );
+      resetStatusBar();
+    }
+  } catch (err) {
+    clearInterval(delTimer);
+    showToast(`Error: ${err.message}`, 'error');
     resetStatusBar();
   } finally {
     isUpdating = false;
@@ -6438,12 +6969,18 @@ async function handleDeleteRestorePoint(sequenceNumber, description) {
 
 async function handleDeleteAllRestorePoints() {
   if (isUpdating) return;
+  const isEs = !!(window.i18n && window.i18n.currentLang === 'es');
   isUpdating = true;
   setUIBusy(true);
 
   let allPct = 10;
   setStatusBar('Purgando puntos de restauración...', 'Eliminando todas las instantáneas de Windows...', allPct, 'busy');
-  showToast('Purgando todos los puntos de restauración... (Acepta el diálogo de Administrador si aparece)', 'info');
+  showToast(
+    isEs
+      ? 'Purgando todos los puntos de restauración... (Acepta el diálogo de Administrador si aparece)'
+      : 'Purging all restore points... (Accept the Administrator prompt if shown)',
+    'info'
+  );
 
   const allTimer = setInterval(() => {
     if (allPct < 90) {
@@ -6458,16 +6995,26 @@ async function handleDeleteAllRestorePoints() {
 
     if (res.success) {
       setStatusBar('Puntos eliminados', 'Todas las instantáneas han sido eliminadas', 100, 'idle');
-      showToast(res.message || 'Se han eliminado todos los puntos de restauración.', 'success');
+      showToast(
+        isEs
+          ? 'Se han eliminado todos los puntos de restauración con éxito.'
+          : 'All restore points have been deleted successfully.',
+        'success'
+      );
       await new Promise(r => setTimeout(r, 500));
       await handleLoadRestorePoints(true, true);
     } else {
-      showToast(`No se pudieron eliminar los puntos: ${res.error || 'Operación cancelada'}`, 'error');
+      showToast(
+        isEs
+          ? `No se pudieron eliminar los puntos: ${res.error || 'Operación cancelada'}`
+          : `Could not delete restore points: ${res.error || 'Operation cancelled'}`,
+        'error'
+      );
       resetStatusBar();
     }
   } catch (err) {
     clearInterval(allTimer);
-    showToast(`Error inesperado: ${err.message}`, 'error');
+    showToast(isEs ? `Error inesperado: ${err.message}` : `Unexpected error: ${err.message}`, 'error');
     resetStatusBar();
   } finally {
     isUpdating = false;
@@ -6535,8 +7082,9 @@ async function handleCheckForAppUpdates(manual = false) {
     btnCheckSidebar.classList.add('checking');
   }
 
+  const isEs = !!(window.i18n && window.i18n.currentLang === 'es');
   if (manual) {
-    showToast('Comprobando actualizaciones en tu repositorio de GitHub...', 'info');
+    showToast(isEs ? 'Comprobando actualizaciones en GitHub...' : 'Checking GitHub for updates...', 'info');
   }
 
   try {
@@ -6548,7 +7096,7 @@ async function handleCheckForAppUpdates(manual = false) {
 
     if (res.error) {
       if (manual) {
-        showToast(`Error al consultar actualizaciones: ${res.error}`, 'error');
+        showToast(isEs ? `Error al consultar actualizaciones: ${res.error}` : `Failed to check for updates: ${res.error}`, 'error');
       }
       return;
     }
@@ -6557,12 +7105,17 @@ async function handleCheckForAppUpdates(manual = false) {
       showAppUpdateModal(res);
     } else {
       if (manual) {
-        showToast(`¡Wingetix ya está actualizado a la versión más reciente (v${res.currentVersion || '1.1.0'})!`, 'success');
+        showToast(
+          isEs
+            ? `¡Wingetix ya está actualizado a la versión más reciente (v${res.currentVersion || '1.3.1'})!`
+            : `Wingetix is already up to date (v${res.currentVersion || '1.3.1'})!`,
+          'success'
+        );
       }
     }
   } catch (err) {
     if (btnCheckSidebar) btnCheckSidebar.classList.remove('checking');
-    if (manual) showToast(`Fallo de conexión: ${err.message}`, 'error');
+    if (manual) showToast(isEs ? `Fallo de conexión: ${err.message}` : `Connection failed: ${err.message}`, 'error');
   }
 }
 
@@ -6805,10 +7358,10 @@ async function handleScanCleaner() {
       cleanerScanData = res.data;
       cleanerDataLoaded = true;
 
-      // Select all categories with items by default
+      // Select only User Temporary & Setup Files by default (user opts into shader/package/WU caches)
       selectedCleanerCategoryIds.clear();
       cleanerScanData.categories.forEach(c => {
-        if (c.count > 0) {
+        if (c.id === 'user-temp' && c.count > 0) {
           selectedCleanerCategoryIds.add(c.id);
         }
       });
@@ -6979,6 +7532,10 @@ function updateCleanerStatsUI() {
     if (statReclaimable) statReclaimable.textContent = '—';
     if (statSelected) statSelected.textContent = '—';
     if (heroSize) heroSize.textContent = '—';
+    const heroSelMetric = document.getElementById('cleaner-hero-selected-metric');
+    const heroDivider = document.getElementById('cleaner-hero-metric-divider');
+    if (heroSelMetric) heroSelMetric.classList.add('hidden');
+    if (heroDivider) heroDivider.classList.add('hidden');
     if (btnCleanStorage) btnCleanStorage.disabled = true;
     if (btnCleanStorageTopbar) btnCleanStorageTopbar.disabled = true;
     return;
@@ -6998,6 +7555,15 @@ function updateCleanerStatsUI() {
 
   const selectedSizeFormatted = formatBytesFromRenderer(selectedSize);
   if (statSelected) statSelected.textContent = selectedSizeFormatted;
+  const heroSelMetric = document.getElementById('cleaner-hero-selected-metric');
+  const heroSelVal = document.getElementById('cleaner-hero-selected-val');
+  const heroDivider = document.getElementById('cleaner-hero-metric-divider');
+  if (heroSelMetric && heroSelVal) {
+    heroSelVal.textContent = selectedSizeFormatted;
+    heroSelVal.classList.toggle('is-empty', selectedSize === 0);
+    heroSelMetric.classList.remove('hidden');
+    if (heroDivider) heroDivider.classList.remove('hidden');
+  }
 
   const hasSelection = selectedCleanerCategoryIds.size > 0 && selectedCount > 0;
   if (btnCleanStorage) btnCleanStorage.disabled = !hasSelection || isCleanerCleaning;
@@ -8265,9 +8831,699 @@ window.addEventListener('languageChanged', () => {
       if (queueSummaryText) queueSummaryText.textContent = T('queue_summary_completed', { done, total: currentQueueItems.length });
       if (statusQueueLabel) statusQueueLabel.textContent = T('queue_status_counter', { done, total: currentQueueItems.length });
     }
+    if (typeof syncRestoreSelectionUI === 'function') syncRestoreSelectionUI();
     if (!isUpdating && typeof resetStatusBar === 'function' && btnStatusQueueToggle && btnStatusQueueToggle.classList.contains('hidden')) resetStatusBar();
   } catch (_) {}
 });
+
+// ─── Activity History Log & Modal (v1.3.1) ─────────────────────────────────────
+function logActivityEvent(entry) {
+  try {
+    if (window.electronAPI && window.electronAPI.addActivityLog) {
+      window.electronAPI.addActivityLog(entry);
+    }
+  } catch (_) {}
+}
+
+(function initActivityHistoryModal() {
+  let cachedItems = [];
+  let activeFilter = 'all';
+
+  const isEs = () => !!(window.i18n && window.i18n.currentLang === 'es');
+
+  function formatActivityTime(iso) {
+    if (!iso) return '';
+    try {
+      const d = new Date(iso);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } catch (_) {
+      return iso;
+    }
+  }
+
+  function applyActivityTranslations() {
+    const es = isEs();
+    const menuLbl = document.getElementById('menu-activity-history-label');
+    if (menuLbl) menuLbl.textContent = es ? 'Historial de Actividad' : 'Activity History';
+
+    const title = document.getElementById('activity-modal-title');
+    if (title) title.textContent = es ? 'Historial de Actividad' : 'Activity History';
+
+    const sub = document.getElementById('activity-modal-sub');
+    if (sub) sub.textContent = es
+      ? 'Actualizaciones, limpiezas, desinstalaciones y puntos de restauración recientes.'
+      : 'Recent updates, cleanups, uninstalls, and restore points.';
+
+    const btnClear = document.getElementById('btn-activity-clear');
+    if (btnClear) btnClear.textContent = es ? 'Limpiar Historial' : 'Clear History';
+
+    const btnCopy = document.getElementById('btn-activity-copy');
+    if (btnCopy) btnCopy.textContent = es ? 'Copiar Log' : 'Copy Log';
+
+    const filterMap = es
+      ? { all: 'Todo', update: 'Actualizaciones', cleaner: 'Limpiador', restore: 'Restauración', uninstall: 'Desinstalador' }
+      : { all: 'All', update: 'Updates', cleaner: 'Cleaner', restore: 'Restore', uninstall: 'Uninstaller' };
+
+    document.querySelectorAll('#activity-filter-row .activity-filter-pill').forEach(btn => {
+      const key = btn.dataset.filter;
+      if (filterMap[key]) btn.textContent = filterMap[key];
+    });
+  }
+
+  function renderActivityList() {
+    const listEl = document.getElementById('activity-history-list');
+    if (!listEl) return;
+    const es = isEs();
+
+    const filtered = activeFilter === 'all'
+      ? cachedItems
+      : cachedItems.filter(item => item.action === activeFilter);
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="gh-watched-empty">${es ? 'Todavía no hay actividad registrada.' : 'No activity recorded yet.'}</div>`;
+      return;
+    }
+
+    const badgeLabels = es
+      ? { update: 'Actualización', cleaner: 'Limpiador', restore: 'Restauración', uninstall: 'Desinstalador', install: 'Instalación' }
+      : { update: 'Update', cleaner: 'Cleaner', restore: 'Restore', uninstall: 'Uninstall', install: 'Install' };
+
+    const statusLabels = es
+      ? { success: 'OK', error: 'Error', warning: 'Aviso' }
+      : { success: 'Done', error: 'Error', warning: 'Warn' };
+
+    listEl.innerHTML = filtered.map(item => {
+      const act = item.action || 'update';
+      const st = item.status || 'success';
+      return `
+        <div class="activity-row">
+          <div class="activity-row-main">
+            <div class="activity-row-top">
+              <span class="activity-badge act-${escapeHtml(act)}">${escapeHtml(badgeLabels[act] || act)}</span>
+              <span class="activity-target" title="${escapeHtml(item.target)}">${escapeHtml(item.target)}</span>
+            </div>
+            ${item.details ? `<div class="activity-details" title="${escapeHtml(item.details)}">${escapeHtml(item.details)}</div>` : ''}
+          </div>
+          <div class="activity-row-right">
+            <span class="activity-status-pill is-${escapeHtml(st)}">${escapeHtml(statusLabels[st] || st)}</span>
+            <span class="activity-time">${escapeHtml(formatActivityTime(item.timestamp))}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function openActivityModal() {
+    const modal = document.getElementById('modal-activity-history');
+    if (!modal) return;
+    const dropdown = document.getElementById('titlebar-dropdown-menu');
+    if (dropdown) dropdown.classList.add('hidden');
+
+    applyActivityTranslations();
+    modal.classList.remove('hidden');
+
+    try {
+      const res = await window.electronAPI.getActivityHistory();
+      cachedItems = (res && Array.isArray(res.items)) ? res.items : [];
+    } catch (_) {
+      cachedItems = [];
+    }
+    renderActivityList();
+  }
+
+  function closeActivityModal() {
+    const modal = document.getElementById('modal-activity-history');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function bind() {
+    applyActivityTranslations();
+
+    const menuBtn = document.getElementById('menu-activity-history');
+    if (menuBtn) menuBtn.addEventListener('click', openActivityModal);
+
+    const closeBtn = document.getElementById('btn-close-activity-modal');
+    if (closeBtn) closeBtn.addEventListener('click', closeActivityModal);
+
+    const modal = document.getElementById('modal-activity-history');
+    if (modal) {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeActivityModal();
+      });
+    }
+
+    document.querySelectorAll('#activity-filter-row .activity-filter-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.dataset.filter || 'all';
+        document.querySelectorAll('#activity-filter-row .activity-filter-pill').forEach(b => b.classList.toggle('active', b === btn));
+        renderActivityList();
+      });
+    });
+
+    const btnCopy = document.getElementById('btn-activity-copy');
+    if (btnCopy) {
+      btnCopy.addEventListener('click', async () => {
+        const filtered = activeFilter === 'all' ? cachedItems : cachedItems.filter(i => i.action === activeFilter);
+        const text = filtered.map(i => `[${i.timestamp}] [${(i.action || '').toUpperCase()}] [${(i.status || '').toUpperCase()}] ${i.target}${i.details ? ' — ' + i.details : ''}`).join('\n');
+        try {
+          await navigator.clipboard.writeText(text || 'No activity recorded.');
+          showToast(isEs() ? 'Log copiado al portapapeles.' : 'Activity log copied to clipboard.', 'success');
+        } catch (_) {
+          showToast(isEs() ? 'No se pudo copiar el log.' : 'Could not copy log.', 'error');
+        }
+      });
+    }
+
+    const btnClear = document.getElementById('btn-activity-clear');
+    if (btnClear) {
+      btnClear.addEventListener('click', async () => {
+        if (!cachedItems.length) return;
+        try {
+          await window.electronAPI.clearActivityHistory();
+          cachedItems = [];
+          renderActivityList();
+          showToast(isEs() ? 'Historial limpiado.' : 'Activity history cleared.', 'info');
+        } catch (_) {}
+      });
+    }
+
+    window.addEventListener('languageChanged', () => {
+      applyActivityTranslations();
+      const m = document.getElementById('modal-activity-history');
+      if (m && !m.classList.contains('hidden')) renderActivityList();
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();
+
+// ─── Background User Apps Module (v1.3.1) ──────────────────────────────────────
+(function initBackgroundAppsModule() {
+  let allBgApps = [];
+  let filteredBgApps = [];
+  const selectedBgIds = new Set();
+  let bgAppsTab = 'active'; // 'active' | 'pinned'
+  let scanning = false;
+
+  const PINNED_STORAGE_KEY = 'wingetix_bgapps_pinned_ids';
+  const loadPinnedBgIds = () => {
+    try {
+      const arr = JSON.parse(localStorage.getItem(PINNED_STORAGE_KEY) || '[]');
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch (_) {
+      return new Set();
+    }
+  };
+  const pinnedBgIds = loadPinnedBgIds();
+  const savePinnedBgIds = () => {
+    try { localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(Array.from(pinnedBgIds))); } catch (_) {}
+  };
+
+  const isEs = () => !!(window.i18n && window.i18n.currentLang === 'es');
+
+  function syncBgAppsTabsUI() {
+    const es = isEs();
+    const activeCount = allBgApps.filter(a => !pinnedBgIds.has(a.id)).length;
+    const pinnedCount = allBgApps.filter(a => pinnedBgIds.has(a.id)).length;
+
+    const tabActive = document.getElementById('tab-bgapps-active');
+    const tabPinned = document.getElementById('tab-bgapps-pinned');
+    const lblActive = document.getElementById('tab-bgapps-active-label');
+    const lblPinned = document.getElementById('tab-bgapps-pinned-label');
+    const bdgActive = document.getElementById('badge-bgapps-active');
+    const bdgPinned = document.getElementById('badge-bgapps-pinned');
+
+    if (tabActive) tabActive.classList.toggle('active', bgAppsTab === 'active');
+    if (tabPinned) tabPinned.classList.toggle('active', bgAppsTab === 'pinned');
+    if (lblActive) lblActive.textContent = es ? 'Apps en 2º Plano' : 'Background Apps';
+    if (lblPinned) lblPinned.textContent = es ? 'Fijadas / Protegidas' : 'Pinned / Protected';
+    if (bdgActive) bdgActive.textContent = String(activeCount);
+    if (bdgPinned) bdgPinned.textContent = String(pinnedCount);
+  }
+
+  function syncBgAppsSelectionUI() {
+    const count = selectedBgIds.size;
+    const es = isEs();
+    const btnSidebar = document.getElementById('btn-kill-selected-bgapps');
+    const lblSidebar = document.getElementById('btn-kill-selected-bgapps-label');
+    const btnTopbar = document.getElementById('btn-bgapps-kill-topbar');
+    const lblTopbar = document.getElementById('btn-bgapps-kill-topbar-label');
+    const chkAll = document.getElementById('chk-all-bgapps-header');
+
+    if (btnSidebar) btnSidebar.disabled = count === 0;
+    if (lblSidebar) {
+      lblSidebar.textContent = count > 0
+        ? (es ? `Finalizar Seleccionadas (${count})` : `End Selected (${count})`)
+        : (es ? 'Finalizar Seleccionadas' : 'End Selected');
+    }
+    if (btnTopbar) btnTopbar.classList.toggle('hidden', count === 0);
+    if (lblTopbar) {
+      lblTopbar.textContent = es ? `Finalizar Seleccionadas (${count})` : `End Selected (${count})`;
+    }
+    if (chkAll) {
+      if (filteredBgApps.length === 0) {
+        chkAll.checked = false;
+        chkAll.indeterminate = false;
+      } else {
+        const visSel = filteredBgApps.filter(a => selectedBgIds.has(a.id)).length;
+        chkAll.checked = visSel > 0 && visSel === filteredBgApps.length;
+        chkAll.indeterminate = visSel > 0 && visSel < filteredBgApps.length;
+      }
+    }
+  }
+
+  function renderBgAppsTable() {
+    const tbody = document.getElementById('bgapps-tbody');
+    const tableWrapper = document.getElementById('bgapps-table-wrapper');
+    const stateEmpty = document.getElementById('state-bgapps-empty');
+    if (!tbody || !tableWrapper) return;
+
+    const validIds = new Set(allBgApps.filter(a => !pinnedBgIds.has(a.id)).map(a => a.id));
+    for (const id of Array.from(selectedBgIds)) {
+      if (!validIds.has(id)) selectedBgIds.delete(id);
+    }
+
+    syncBgAppsTabsUI();
+
+    if (allBgApps.length === 0) {
+      tableWrapper.classList.add('hidden');
+      if (stateEmpty) stateEmpty.classList.remove('hidden');
+      syncBgAppsSelectionUI();
+      return;
+    }
+
+    if (stateEmpty) stateEmpty.classList.add('hidden');
+    tableWrapper.classList.remove('hidden');
+    tbody.innerHTML = '';
+
+    const es = isEs();
+    if (!filteredBgApps.length) {
+      const emptyMsg = bgAppsTab === 'pinned'
+        ? (es ? 'No tienes apps fijadas en segundo plano. Usa la chincheta para proteger apps como Wallpaper Engine o G HUB.' : 'No pinned background apps yet. Click the pin icon to protect apps you want to keep running.')
+        : (es ? 'No hay apps sin fijar en segundo plano.' : 'No unpinned background apps found.');
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 28px; color: #8a8f98; font-size: 13px;">${escapeHtml(emptyMsg)}</td></tr>`;
+      syncBgAppsSelectionUI();
+      return;
+    }
+
+    const endLabel = es ? 'Finalizar' : 'End App';
+    const disableStartupLabel = es ? 'Quitar Inicio' : 'Disable Startup';
+
+    filteredBgApps.forEach(app => {
+      const isPinned = pinnedBgIds.has(app.id);
+      const isSel = !isPinned && selectedBgIds.has(app.id);
+      const tr = document.createElement('tr');
+      tr.className = isSel ? 'package-row selected' : 'package-row';
+      const isHeavy = (app.ramBytes || 0) >= 250 * 1024 * 1024;
+      const iconHtml = app.iconBase64
+        ? `<img src="${app.iconBase64}" class="app-icon-img" alt="" />`
+        : `<div class="app-icon-badge">${escapeHtml((app.name || '?').slice(0, 2).toUpperCase())}</div>`;
+
+      const isAutoSvc = app.startupScope === 'windows_service_auto';
+      const isMsixBg = app.startupScope === 'msix_background';
+      const startupBadgeText = isAutoSvc ? 'Auto-Service' : (isMsixBg ? (es ? '2º Plano' : 'BG Allowed') : 'Startup');
+      const startupBadgeTitle = isAutoSvc
+        ? (es ? 'Servicio automático de Windows (arranca aunque no abras la app)' : 'Windows Automatic Service (starts on boot even if you never open the app)')
+        : isMsixBg
+          ? (es ? 'Windows permite que esta app se ejecute en segundo plano' : 'Windows currently allows this app to run in the background')
+          : (es ? 'Se inicia automáticamente con Windows' : 'Launches automatically with Windows');
+      const startupBadge = app.hasStartup
+        ? `<span class="bgapps-startup-badge" title="${escapeHtml(startupBadgeTitle)}">${escapeHtml(startupBadgeText)}</span>`
+        : '';
+
+      const disableBtnText = isAutoSvc
+        ? (es ? 'Quitar Auto-Inicio' : 'Disable Auto-Start')
+        : isMsixBg
+          ? (es ? 'Bloquear 2º Plano' : 'Block Background')
+          : disableStartupLabel;
+      const disableBtnTitle = isAutoSvc
+        ? (es ? 'Cambiar servicio a Manual y detenerlo (no volverá a arrancar solo al encender el PC)' : 'Set service to Manual and stop it (will not auto-start on boot)')
+        : isMsixBg
+          ? (es ? 'Cambiar permiso de Windows a "Nunca" en segundo plano (sin UAC)' : 'Set Windows 11 background app permission to "Never" (no UAC needed)')
+          : (es ? 'Desactivar inicio automático con Windows' : 'Disable automatic startup with Windows');
+      const disableBtn = (!isPinned && app.hasStartup)
+        ? `<button type="button" class="btn btn-ghost btn-xs btn-bgapp-disable-startup" title="${escapeHtml(disableBtnTitle)}">${escapeHtml(disableBtnText)}</button>`
+        : '';
+
+      const pinBtnHtml = isPinned
+        ? `<button type="button" class="btn btn-ghost btn-xs btn-bgapp-pin is-pinned" title="${escapeHtml(es ? 'Desanclar app' : 'Unpin app')}">
+             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+             <span>${es ? 'Quitar Pin' : 'Unpin'}</span>
+           </button>`
+        : `<button type="button" class="btn btn-ghost btn-xs btn-bgapp-pin" title="${escapeHtml(es ? 'Fijar app para protegerla y no cerrarla por accidente' : 'Pin app to protect it from accidental termination')}" aria-label="Pin">
+             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-2l-2-2V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v8l-2 2v2z"></path></svg>
+           </button>`;
+
+      const endBtnHtml = isPinned
+        ? ''
+        : `<button type="button" class="btn btn-ghost btn-xs btn-danger-ghost btn-bgapp-kill">${escapeHtml(endLabel)}</button>`;
+
+      tr.innerHTML = `
+        <td class="col-check">
+          <input type="checkbox" class="custom-checkbox bgapp-checkbox" ${isSel ? 'checked' : ''} ${isPinned ? 'disabled' : ''} aria-label="Select ${escapeHtml(app.name)}" />
+        </td>
+        <td class="col-name">
+          <div class="bgapps-name-cell">
+            <div class="package-icon-wrapper">${iconHtml}</div>
+            <div class="package-text-group">
+              <div class="package-name">${escapeHtml(app.name)}${startupBadge}</div>
+              <div class="package-id" title="${escapeHtml(app.exePath || '')}">${escapeHtml(app.company || (app.processNames || []).join(', '))}</div>
+            </div>
+          </div>
+        </td>
+        <td class="col-bgapps-procs">
+          <span class="bgapps-proc-count">${app.processCount || 1}</span>
+        </td>
+        <td class="col-bgapps-ram">
+          <span class="bgapps-ram-pill ${isHeavy ? 'is-heavy' : ''}">${escapeHtml(app.ramFormatted || '0 B')}</span>
+        </td>
+        <td class="col-bgapps-actions">
+          <div class="bgapps-action-row">
+            ${disableBtn}
+            ${endBtnHtml}
+            ${pinBtnHtml}
+          </div>
+        </td>
+      `;
+
+      const chk = tr.querySelector('.bgapp-checkbox');
+      const toggleRow = (checked) => {
+        if (isPinned) return;
+        if (checked) selectedBgIds.add(app.id);
+        else selectedBgIds.delete(app.id);
+        tr.classList.toggle('selected', checked);
+        if (chk) chk.checked = checked;
+        syncBgAppsSelectionUI();
+      };
+
+      if (chk) {
+        chk.addEventListener('change', (e) => {
+          e.stopPropagation();
+          toggleRow(!!e.target.checked);
+        });
+      }
+
+      tr.addEventListener('click', (e) => {
+        if (isPinned || e.target.closest('button') || e.target.closest('input')) return;
+        toggleRow(!selectedBgIds.has(app.id));
+      });
+
+      const pinBtn = tr.querySelector('.btn-bgapp-pin');
+      if (pinBtn) {
+        pinBtn.addEventListener('click', () => {
+          if (pinnedBgIds.has(app.id)) {
+            pinnedBgIds.delete(app.id);
+            showToast(isEs() ? `${app.name} desanclada.` : `Unpinned ${app.name}.`, 'info');
+          } else {
+            pinnedBgIds.add(app.id);
+            selectedBgIds.delete(app.id);
+            showToast(isEs() ? `${app.name} fijada y protegida.` : `Pinned and protected ${app.name}.`, 'info');
+          }
+          savePinnedBgIds();
+          applyBgAppsFilter();
+        });
+      }
+
+      const killBtn = tr.querySelector('.btn-bgapp-kill');
+      if (killBtn) {
+        killBtn.addEventListener('click', () => killApps([app]));
+      }
+
+      const startupBtn = tr.querySelector('.btn-bgapp-disable-startup');
+      if (startupBtn) {
+        startupBtn.addEventListener('click', async () => {
+          try {
+            const res = await window.electronAPI.disableBackgroundAppStartup({
+              startupName: app.startupName,
+              startupScope: app.startupScope
+            });
+            if (res && res.success) {
+              app.hasStartup = false;
+              showToast(
+                isEs()
+                  ? (res.blockedMsixBg
+                      ? `Permiso en segundo plano de ${app.name} cambiado a "Nunca" en Windows.`
+                      : (res.stoppedService ? `${app.name} pasado a inicio Manual y detenido.` : `Inicio automático desactivado para ${app.name}.`))
+                  : (res.blockedMsixBg
+                      ? `Windows background permission for ${app.name} set to "Never".`
+                      : (res.stoppedService ? `${app.name} set to Manual startup and stopped.` : `Disabled auto-start for ${app.name}.`)),
+                'success'
+              );
+              if (res.stoppedService) {
+                await new Promise(r => setTimeout(r, 450));
+                await scanBgApps();
+              } else {
+                renderBgAppsTable();
+              }
+            } else {
+              showToast(res?.error || 'Failed to disable startup.', 'error');
+            }
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      }
+
+      tbody.appendChild(tr);
+    });
+
+    syncBgAppsSelectionUI();
+  }
+
+  function applyBgAppsFilter() {
+    const input = document.getElementById('search-bgapps-input');
+    const q = (input?.value || '').trim().toLowerCase();
+    const byTab = allBgApps.filter(a => bgAppsTab === 'pinned' ? pinnedBgIds.has(a.id) : !pinnedBgIds.has(a.id));
+    if (!q) {
+      filteredBgApps = [...byTab];
+    } else {
+      filteredBgApps = byTab.filter(a =>
+        (a.name || '').toLowerCase().includes(q) ||
+        (a.company || '').toLowerCase().includes(q) ||
+        (a.exePath || '').toLowerCase().includes(q)
+      );
+    }
+    renderBgAppsTable();
+  }
+
+  async function scanBgApps() {
+    if (scanning) return;
+    scanning = true;
+
+    const stateLoading = document.getElementById('state-bgapps-loading');
+    const stateEmpty = document.getElementById('state-bgapps-empty');
+    const tableWrapper = document.getElementById('bgapps-table-wrapper');
+    const statTotal = document.getElementById('stat-bgapps-total');
+    const statRam = document.getElementById('stat-bgapps-ram');
+    const heroBadge = document.getElementById('bgapps-hero-ram-badge');
+
+    if (tableWrapper) tableWrapper.classList.add('hidden');
+    if (stateEmpty) stateEmpty.classList.add('hidden');
+    if (stateLoading) stateLoading.classList.remove('hidden');
+
+    try {
+      const res = await window.electronAPI.scanBackgroundApps();
+      if (stateLoading) stateLoading.classList.add('hidden');
+
+      if (res && res.success) {
+        allBgApps = Array.isArray(res.items) ? res.items : [];
+        if (statTotal) statTotal.textContent = String(allBgApps.length);
+        if (statRam) statRam.textContent = res.totalRamFormatted || '0 B';
+        if (heroBadge) heroBadge.textContent = `${res.totalRamFormatted || '0 B'} RAM`;
+        applyBgAppsFilter();
+      } else {
+        allBgApps = [];
+        applyBgAppsFilter();
+        showToast(res?.error || 'Failed to scan background apps.', 'error');
+      }
+    } catch (err) {
+      if (stateLoading) stateLoading.classList.add('hidden');
+      showToast(err.message, 'error');
+    } finally {
+      scanning = false;
+    }
+  }
+
+  async function killApps(apps) {
+    if (!Array.isArray(apps) || apps.length === 0) return;
+    const es = isEs();
+    try {
+      const res = await window.electronAPI.killBackgroundApps({ apps });
+      if (res && res.success) {
+        apps.forEach(a => selectedBgIds.delete(a.id));
+        const msg = apps.length === 1
+          ? (es ? `${apps[0].name} cerrada (~${res.freedRamFormatted} RAM liberados).` : `Closed ${apps[0].name} (~${res.freedRamFormatted} RAM freed).`)
+          : (es ? `${apps.length} apps cerradas (~${res.freedRamFormatted} RAM liberados).` : `Closed ${apps.length} background apps (~${res.freedRamFormatted} RAM freed).`);
+        showToast(msg, 'success');
+        await new Promise(r => setTimeout(r, 450));
+        await scanBgApps();
+      } else {
+        showToast(res?.error || (es ? 'No se pudieron cerrar los procesos.' : 'Could not terminate processes.'), 'error');
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  window.__scanBackgroundApps = scanBgApps;
+
+  function bind() {
+    const btnScan = document.getElementById('btn-scan-bgapps');
+    const btnRefreshTop = document.getElementById('btn-bgapps-refresh-topbar');
+    const btnKillSidebar = document.getElementById('btn-kill-selected-bgapps');
+    const btnKillTop = document.getElementById('btn-bgapps-kill-topbar');
+    const btnSelAll = document.getElementById('btn-bgapps-select-all');
+    const btnDeselAll = document.getElementById('btn-bgapps-deselect-all');
+    const chkAllHeader = document.getElementById('chk-all-bgapps-header');
+    const searchInput = document.getElementById('search-bgapps-input');
+    const tabActive = document.getElementById('tab-bgapps-active');
+    const tabPinned = document.getElementById('tab-bgapps-pinned');
+
+    if (tabActive) {
+      tabActive.addEventListener('click', () => {
+        bgAppsTab = 'active';
+        applyBgAppsFilter();
+      });
+    }
+    if (tabPinned) {
+      tabPinned.addEventListener('click', () => {
+        bgAppsTab = 'pinned';
+        applyBgAppsFilter();
+      });
+    }
+
+    if (btnScan) btnScan.addEventListener('click', scanBgApps);
+    if (btnRefreshTop) btnRefreshTop.addEventListener('click', scanBgApps);
+
+    const handleKillSelected = () => {
+      const chosen = allBgApps.filter(a => selectedBgIds.has(a.id));
+      if (chosen.length === 0) return;
+      killApps(chosen);
+    };
+    if (btnKillSidebar) btnKillSidebar.addEventListener('click', handleKillSelected);
+    if (btnKillTop) btnKillTop.addEventListener('click', handleKillSelected);
+
+    if (btnSelAll) {
+      btnSelAll.addEventListener('click', () => {
+        filteredBgApps.forEach(a => {
+          if (!pinnedBgIds.has(a.id)) selectedBgIds.add(a.id);
+        });
+        renderBgAppsTable();
+      });
+    }
+    if (btnDeselAll) {
+      btnDeselAll.addEventListener('click', () => {
+        selectedBgIds.clear();
+        renderBgAppsTable();
+      });
+    }
+    if (chkAllHeader) {
+      chkAllHeader.addEventListener('change', (e) => {
+        const checked = !!e.target.checked;
+        filteredBgApps.forEach(a => {
+          if (checked) selectedBgIds.add(a.id);
+          else selectedBgIds.delete(a.id);
+        });
+        renderBgAppsTable();
+      });
+    }
+    if (searchInput) {
+      searchInput.addEventListener('input', debounce(applyBgAppsFilter, 150));
+    }
+
+    window.addEventListener('languageChanged', () => {
+      if (allBgApps.length) renderBgAppsTable();
+      else syncBgAppsSelectionUI();
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();
+
+// ─── Wingetix Profile Backup & Restore (v1.3.1) ────────────────────────────────
+(function initProfileBackupMenu() {
+  const isEs = () => !!(window.i18n && window.i18n.currentLang === 'es');
+
+  const syncLabels = () => {
+    const expLbl = document.getElementById('menu-export-profile-label');
+    const impLbl = document.getElementById('menu-import-profile-label');
+    if (expLbl) expLbl.textContent = isEs() ? 'Exportar Perfil (.json)' : 'Export Profile Backup';
+    if (impLbl) impLbl.textContent = isEs() ? 'Importar Perfil (.json)' : 'Import Profile Backup';
+  };
+
+  function bind() {
+    syncLabels();
+    const btnExport = document.getElementById('menu-export-profile');
+    const btnImport = document.getElementById('menu-import-profile');
+
+    if (btnExport) {
+      btnExport.addEventListener('click', async () => {
+        const dropdown = document.getElementById('titlebar-dropdown-menu');
+        if (dropdown) dropdown.classList.add('hidden');
+        try {
+          const prefs = {
+            bgAppsPinnedIds: JSON.parse(localStorage.getItem('wingetix_bgapps_pinned_ids') || '[]'),
+            updateRestorePoint: localStorage.getItem('wingetix_update_restore_point') === 'true',
+            lang: window.i18n?.currentLang || 'en'
+          };
+          const res = await window.electronAPI.exportWingetixProfile(prefs);
+          if (res?.canceled) return;
+          if (res?.success) {
+            showToast(isEs() ? 'Perfil de Wingetix exportado con éxito.' : 'Wingetix profile backup exported successfully.', 'success');
+          } else {
+            showToast(res?.error || 'Export failed.', 'error');
+          }
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+
+    if (btnImport) {
+      btnImport.addEventListener('click', async () => {
+        const dropdown = document.getElementById('titlebar-dropdown-menu');
+        if (dropdown) dropdown.classList.add('hidden');
+        try {
+          const res = await window.electronAPI.importWingetixProfile();
+          if (res?.canceled) return;
+          if (res?.success) {
+            const prefs = res.rendererPrefs || {};
+            if (Array.isArray(prefs.bgAppsPinnedIds)) {
+              localStorage.setItem('wingetix_bgapps_pinned_ids', JSON.stringify(prefs.bgAppsPinnedIds));
+            }
+            if (typeof prefs.updateRestorePoint === 'boolean') {
+              localStorage.setItem('wingetix_update_restore_point', prefs.updateRestorePoint ? 'true' : 'false');
+              const chk = document.getElementById('chk-update-restore-point');
+              if (chk) chk.checked = prefs.updateRestorePoint;
+            }
+            if (prefs.lang && window.i18n?.setLanguage) {
+              window.i18n.setLanguage(prefs.lang);
+            }
+            showToast(
+              isEs()
+                ? 'Perfil restaurado. Recargando ajustes...'
+                : 'Profile restored. Reloading settings...',
+              'success'
+            );
+            setTimeout(() => window.location.reload(), 900);
+          } else {
+            showToast(res?.error || 'Import failed.', 'error');
+          }
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+
+    window.addEventListener('languageChanged', syncLabels);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();
 
 // ─── Bootstrap ─────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {

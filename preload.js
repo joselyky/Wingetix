@@ -82,6 +82,7 @@ const api = {
   listRestorePoints: (opts) => ipcRenderer.invoke('restore:list', opts),
   createRestorePoint: (desc) => ipcRenderer.invoke('restore:create', desc),
   deleteRestorePoint: (sequenceNumber) => ipcRenderer.invoke('restore:delete', sequenceNumber),
+  deleteRestorePointsBatch: (sequenceNumbers) => ipcRenderer.invoke('restore:delete-batch', sequenceNumbers),
   deleteAllRestorePoints: () => ipcRenderer.invoke('restore:delete-all'),
   openSystemRestoreWizard: () => ipcRenderer.invoke('restore:open-wizard'),
   openSystemRestoreSettings: () => ipcRenderer.invoke('restore:open-settings'),
@@ -119,6 +120,25 @@ const api = {
 
   // Opt-In Developer Package Providers (Fase C)
   getDevProvidersStatus: () => ipcRenderer.invoke('providers:status'),
+
+  // Administrator (UAC) Elevation & Auto-Resume Batch Queue (v1.3.1 — Issue #10)
+  getElevationStatus: () => ipcRenderer.invoke('app:get-elevation-status'),
+  relaunchElevated: (payload) => ipcRenderer.invoke('app:relaunch-elevated', payload),
+  consumePendingElevatedQueue: () => ipcRenderer.invoke('app:consume-pending-elevated-queue'),
+
+  // Activity History Log (v1.3.1)
+  getActivityHistory: () => ipcRenderer.invoke('activity:get-history'),
+  addActivityLog: (entry) => ipcRenderer.invoke('activity:add', entry),
+  clearActivityHistory: () => ipcRenderer.invoke('activity:clear'),
+
+  // Background User Apps Detector & Terminator (v1.3.1)
+  scanBackgroundApps: () => ipcRenderer.invoke('bgapps:scan'),
+  killBackgroundApps: (payload) => ipcRenderer.invoke('bgapps:kill', payload),
+  disableBackgroundAppStartup: (payload) => ipcRenderer.invoke('bgapps:disable-startup', payload),
+
+  // Wingetix Complete Profile Backup & Restore (v1.3.1)
+  exportWingetixProfile: (rendererPrefs) => ipcRenderer.invoke('profile:export', rendererPrefs),
+  importWingetixProfile: () => ipcRenderer.invoke('profile:import'),
 
   // Visual Glassmorphism Installer APIs
   installerGetInfo: () => ipcRenderer.invoke('installer:get-info'),
