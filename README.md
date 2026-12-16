@@ -140,10 +140,15 @@ Click on any screenshot to inspect the full-resolution uncompressed interface.
       </td>
     </tr>
     <tr>
-      <td colspan="2" align="center">
-        <b>Bilingual UI & Quick Settings Menu</b><br/>
-        <sub>1-click English/Spanish switch, <code>--include-unknown</code> toggle, and Developer Sources shortcut</sub><br/><br/>
-        <a href="docs/screenshots/06-quick-menu.png"><img src="docs/screenshots/06-quick-menu.png" alt="Language & Quick Menu" width="38%" /></a>
+      <td width="50%" align="center">
+        <b>Background User Apps Manager</b><br/>
+        <sub>Detect &amp; end hidden apps/services (Discord, Claude, WhatsApp), block MSIX background permissions &amp; pin/protect</sub><br/><br/>
+        <a href="docs/screenshots/10-background-apps.png"><img src="docs/screenshots/10-background-apps.png" alt="Background User Apps Manager" width="100%" /></a>
+      </td>
+      <td width="50%" align="center">
+        <b>Bilingual UI &amp; Quick Settings Menu</b><br/>
+        <sub>1-click English/Spanish switch, Activity History, Profile Backup &amp; quick tools</sub><br/><br/>
+        <a href="docs/screenshots/06-quick-menu.png"><img src="docs/screenshots/06-quick-menu.png" alt="Language & Quick Menu" width="52%" /></a>
       </td>
     </tr>
   </table>
