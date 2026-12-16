@@ -273,6 +273,7 @@ Download **`Wingetix.1.2.1.exe`** for standalone USB/portable execution without 
 
 ### Prerequisites
 - [Node.js](https://nodejs.org/) (v18.0.0 or higher recommended)
+- Node.js v20.19.0 or higher is required to run ESLint.
 - [Git](https://git-scm.com/)
 
 ### Steps
@@ -285,6 +286,9 @@ cd Wingetix
 
 # Install dependencies
 npm install
+
+# Check JavaScript code with ESLint
+npm run lint
 
 # Run application in development mode
 npm start
