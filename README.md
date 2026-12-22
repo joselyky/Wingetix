@@ -46,6 +46,7 @@
   <p align="center">
     <a href="https://wingetix.com"><strong>Official Website »</strong></a> •
     <a href="https://www.reddit.com/r/Wingetix/"><strong>Reddit Community »</strong></a> •
+    <a href="https://ko-fi.com/joselyky"><strong>Support on Ko-fi »</strong></a> •
     <a href="#download--installation"><strong>Download App »</strong></a> •
     <a href="#interface-showcase--visual-tour">Screenshots</a> •
     <a href="#key-features">Key Features</a> •
