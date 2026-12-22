@@ -14,7 +14,8 @@
     <a href="https://github.com/joselyky/Wingetix/releases/latest"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-download.svg?v=3" height="36" alt="Download Wingetix" /></a>&nbsp;
     <a href="https://wingetix.com/docs.html"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-docs.svg?v=3" height="36" alt="Documentation and Guides" /></a>&nbsp;
     <a href="https://wingetix.com"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-website.svg?v=3" height="36" alt="Official Website" /></a>&nbsp;
-    <a href="https://alternativeto.net/software/wingetix/"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-alternativeto.svg?v=3" height="36" alt="Vote on AlternativeTo" /></a>
+    <a href="https://alternativeto.net/software/wingetix/"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-alternativeto.svg?v=3" height="36" alt="Vote on AlternativeTo" /></a>&nbsp;
+    <a href="https://ko-fi.com/joselyky"><img src="https://raw.githubusercontent.com/joselyky/Wingetix/cards/btn-kofi.svg?v=3" height="36" alt="Support on Ko-fi" /></a>
   </p>
 
   <p align="center">
