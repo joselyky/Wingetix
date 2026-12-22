@@ -227,8 +227,8 @@ function bindLanguageControls() {
     }
   };
 
-  if (window.electronAPI?.getAppSettings) {
-    window.electronAPI.getAppSettings().then(res => {
+  if (window.electronAPI?.getSettings) {
+    window.electronAPI.getSettings().then(res => {
       includeUnknownEnabled = !!(res?.settings?.includeUnknownUpdates);
       syncUnknownToggleUI();
     }).catch(() => {});
@@ -237,8 +237,8 @@ function bindLanguageControls() {
   const toggleIncludeUnknownOption = async (fromDropdown = false) => {
     includeUnknownEnabled = !includeUnknownEnabled;
     syncUnknownToggleUI();
-    if (window.electronAPI?.saveAppSettings) {
-      await window.electronAPI.saveAppSettings({ includeUnknownUpdates: includeUnknownEnabled }).catch(() => {});
+    if (window.electronAPI?.saveSettings) {
+      await window.electronAPI.saveSettings({ includeUnknownUpdates: includeUnknownEnabled }).catch(() => {});
     }
     const isEs = window.i18n?.currentLang === 'es';
     showToast(
@@ -468,6 +468,19 @@ function bindLanguageControls() {
         window.electronAPI.openExternalUrl('https://github.com/joselyky/Wingetix');
       } else {
         window.open('https://github.com/joselyky/Wingetix', '_blank');
+      }
+    });
+  }
+
+  // Ko-fi support link
+  const menuOpenKofi = document.getElementById('menu-open-kofi');
+  if (menuOpenKofi) {
+    menuOpenKofi.addEventListener('click', () => {
+      closeDropdown();
+      if (window.electronAPI && window.electronAPI.openExternalUrl) {
+        window.electronAPI.openExternalUrl('https://ko-fi.com/joselyky');
+      } else {
+        window.open('https://ko-fi.com/joselyky', '_blank');
       }
     });
   }
@@ -1238,285 +1251,30 @@ function escapeQueueId(id) {
 }
 
 function initQueueUI(items) {
-  currentQueueItems = items;
-  // Render live progress directly inside the right-side Updates Selection Drawer
-  initRightDrawerLiveQueue(items);
-  if (btnStatusQueueToggle) {
-    btnStatusQueueToggle.classList.remove('hidden');
-    if (statusQueueLabel) statusQueueLabel.textContent = T('queue_status_counter', { done: 0, total: items.length });
-  }
-  if (!queueDrawer || !queueItemsList) return;
-  // Keep legacy bottom drawer hidden since progress is now integrated into the right-side drawer
-  queueDrawer.classList.add('hidden');
-  queueItemsList.innerHTML = '';
-  if (queueSummaryText) {
-    queueSummaryText.textContent = T('queue_summary_completed', { done: 0, total: items.length });
-  }
-  if (queueGlobalStat) {
-    queueGlobalStat.classList.remove('hidden');
-  }
-
-  items.forEach((item) => {
-    const card = document.createElement('div');
-    const safeId = escapeQueueId(item.id);
-    card.id = `queue-card-${safeId}`;
-    card.className = 'queue-item-card glass';
-
-    const iconHtml = renderAppIcon(item);
-
-    const verHtml = item.version
-      ? `v${sanitize(item.version)} <span class="ver-arrow">→</span> <span class="ver-target">v${sanitize(item.available || T('queue_ver_latest'))}</span>`
-      : `<span class="ver-target">v${sanitize(item.available || T('queue_ver_latest'))}</span>`;
-
-    card.innerHTML = `
-      <div class="queue-item-header">
-        <div class="queue-item-left">
-          <div class="queue-item-icon-box">${iconHtml}</div>
-          <div class="queue-item-meta">
-            <span class="queue-item-name" title="${sanitize(item.name || item.id)}">${sanitize(item.name || item.id)}</span>
-            <span class="queue-item-versions">${verHtml}</span>
-          </div>
-        </div>
-        <div id="queue-badge-${safeId}" class="queue-status-badge badge-pending">
-          <span class="status-badge-text">${T('queue_badge_queued')}</span>
-        </div>
-      </div>
-      <div class="queue-progress-track">
-        <div id="queue-fill-${safeId}" class="queue-progress-fill" style="width: 0%;"></div>
-      </div>
-      <div class="queue-progress-stats">
-        <span id="queue-bytes-${safeId}" class="stat-mb-val">0.0 MB / —</span>
-        <span id="queue-speed-${safeId}" class="stat-speed">0.0 MB/s</span>
-        <span id="queue-pct-${safeId}" class="stat-pct">0%</span>
-      </div>
-      <div id="queue-actions-${safeId}" class="queue-card-actions hidden"></div>
-    `;
-
-    queueItemsList.appendChild(card);
-  });
-
-  // Bind queue action buttons once
-  if (queueItemsList && !queueItemsList.dataset.boundActions) {
-    queueItemsList.dataset.boundActions = 'true';
-    queueItemsList.addEventListener('click', async (e) => {
-      const btn = e.target.closest('.btn-queue-action');
-      if (!btn) return;
-      const action = btn.dataset.action;
-      const pkgId = btn.dataset.pkgId;
-      const pkg = currentQueueItems.find(i => i.id === pkgId);
-      if (!pkg) return;
-
-      const safeId = escapeQueueId(pkgId);
-      const actionsEl = document.getElementById(`queue-actions-${safeId}`);
-      if (actionsEl) actionsEl.classList.add('hidden');
-
-      if (action === 'admin') {
-        if (sessionCompletedPkgIds) sessionCompletedPkgIds.delete(pkg.id);
-        showToast(T('toast_queue_requesting_admin', { name: pkg.name || pkg.id }), 'info');
-        window.electronAPI.upgradePackageElevated(pkg);
-      } else if (action === 'kill-retry') {
-        if (sessionCompletedPkgIds) sessionCompletedPkgIds.delete(pkg.id);
-        showToast(T('toast_queue_closing_app', { name: pkg.name || pkg.id }), 'info');
-        await window.electronAPI.killProcess(pkg.id);
-        showToast(T('toast_queue_retrying', { name: pkg.name || pkg.id }), 'info');
-        window.electronAPI.upgradePackages([pkg]);
-      } else if (action === 'retry') {
-        if (sessionCompletedPkgIds) sessionCompletedPkgIds.delete(pkg.id);
-        showToast(T('toast_queue_retrying', { name: pkg.name || pkg.id }), 'info');
-        window.electronAPI.upgradePackages([pkg]);
-      }
-    });
-  }
+  currentQueueItems = items || [];
+  // Render live progress exclusively inside the right-side Updates Selection Drawer
+  initRightDrawerLiveQueue(currentQueueItems);
 }
 
 function updateQueueUI(data) {
-  updateRightDrawerLiveItem(data);
-  const safeId = escapeQueueId(data.pkgId);
-  const card = document.getElementById(`queue-card-${safeId}`);
-  const badge = document.getElementById(`queue-badge-${safeId}`);
-  const fill = document.getElementById(`queue-fill-${safeId}`);
-  const bytesEl = document.getElementById(`queue-bytes-${safeId}`);
-  const speedEl = document.getElementById(`queue-speed-${safeId}`);
-  const pctEl = document.getElementById(`queue-pct-${safeId}`);
-  const actionsEl = document.getElementById(`queue-actions-${safeId}`);
-
-  if (!card) return;
+  if (!data || !data.pkgId) return;
 
   // If already completed in this session, ignore any lagging downloading/installing events
   if (sessionCompletedPkgIds && sessionCompletedPkgIds.has(data.pkgId) && data.status !== 'completed') {
     return;
   }
 
-  // Clear state classes
-  card.classList.remove('item-downloading', 'item-installing', 'item-completed', 'item-error');
-  if (actionsEl) {
-    actionsEl.classList.add('hidden');
-    actionsEl.innerHTML = '';
-  }
-
-  const totalMbText = (data.totalMB && data.totalMB !== '—') ? `${data.totalMB} MB` : T('queue_calculating');
-
-  if (data.status === 'starting') {
-    card.classList.add('item-downloading');
-    if (badge) {
-      badge.className = 'queue-status-badge badge-downloading';
-      badge.innerHTML = `<span class="status-pulse-dot pulse-primary"></span><span>${T('queue_badge_connecting')}</span>`;
-    }
-    if (bytesEl) bytesEl.textContent = T('queue_starting_download');
-    if (speedEl) speedEl.textContent = '—';
-    if (pctEl) pctEl.textContent = '0%';
-  } else if (data.status === 'downloading') {
-    card.classList.add('item-downloading');
-    if (badge) {
-      badge.className = 'queue-status-badge badge-downloading';
-      badge.innerHTML = `<span class="status-pulse-dot pulse-primary"></span><span>${T('queue_badge_downloading')}</span>`;
-    }
-    if (fill) fill.style.width = `${data.percent}%`;
-    if (bytesEl) bytesEl.textContent = `${data.downloadedMB} MB / ${totalMbText}`;
-    if (speedEl) speedEl.textContent = `${data.speedMBs || '0.0'} MB/s`;
-    if (pctEl) pctEl.textContent = `${data.percent}%`;
-
-    // Also update bottom status bar in sync
-    const currentPkg = currentQueueItems.find(i => i.id === data.pkgId);
-    const pName = currentPkg ? currentPkg.name : data.pkgId;
-    setStatusBar(T('status_downloading_pkg', { name: pName }), T('status_downloading_pkg_sub', { dl: data.downloadedMB, total: totalMbText, pct: data.percent, speed: data.speedMBs || '0.0' }), Math.round(data.percent), 'busy');
-  } else if (data.status === 'installing') {
-    card.classList.remove('item-downloading');
-    card.classList.add('item-installing');
-    if (badge) {
-      badge.className = 'queue-status-badge badge-installing';
-      badge.innerHTML = `<span class="status-pulse-dot pulse-warning"></span><span>${T('queue_badge_installing')}</span>`;
-    }
-    if (fill) fill.style.width = '100%';
-    
-    const sec = data.elapsedSeconds || 0;
-    const secText = sec > 0 ? ` (${sec}s)` : '';
-    if (bytesEl) bytesEl.textContent = data.message || T('queue_download_complete_running', { size: totalMbText });
-    if (speedEl) speedEl.innerHTML = `<span class="install-speed-text">${T('queue_step_installing', { sec: secText })}</span>`;
-    if (pctEl) pctEl.innerHTML = `<span class="install-timer-badge">${T('queue_timer_installing', { sec: secText })}</span>`;
-
-    const currentPkg = currentQueueItems.find(i => i.id === data.pkgId);
-    const pName = currentPkg ? currentPkg.name : data.pkgId;
-    setStatusBar(T('status_installing_pkg', { name: pName }), `${data.message || T('status_installing_pkg_sub')}${secText}`, null, 'busy');
-  } else if (data.status === 'completed') {
-    card.classList.remove('item-installing');
-    card.classList.remove('item-downloading');
-    card.classList.add('item-completed');
+  if (data.status === 'completed') {
     sessionCompletedPkgIds.add(data.pkgId);
-
     // Immediately remove from pending table so the user sees live progress
     allPackages = allPackages.filter(p => p.id !== data.pkgId);
     filteredPackages = filteredPackages.filter(p => p.id !== data.pkgId);
     selectedPackageIds.delete(data.pkgId);
     renderPackageTable(filteredPackages);
     updateStats();
-
-    if (badge) {
-      badge.className = 'queue-status-badge badge-completed';
-      badge.innerHTML = `<span>${T('queue_badge_completed')}</span>`;
-    }
-    if (fill) fill.style.width = '100%';
-    if (bytesEl) bytesEl.textContent = data.message || T('queue_downloaded_suffix', { size: data.downloadedMB || totalMbText });
-    if (speedEl) speedEl.textContent = T('queue_speed_done');
-    if (pctEl) pctEl.textContent = '100%';
-
-    const currentPkg = currentQueueItems.find(i => i.id === data.pkgId);
-    const pName = currentPkg ? currentPkg.name : data.pkgId;
-    setStatusBar(T('status_updated_pkg', { name: pName }), data.message || T('queue_msg_success'), 100, 'ready');
-  } else if (data.status === 'cancelled') {
-    card.classList.remove('item-downloading', 'item-installing');
-    card.classList.add('item-error');
-    if (badge) {
-      badge.className = 'queue-status-badge badge-error';
-      badge.innerHTML = `<span>${T('queue_badge_cancelled')}</span>`;
-    }
-    if (bytesEl) bytesEl.textContent = data.message || T('queue_msg_cancelled');
-    if (speedEl) speedEl.textContent = T('queue_speed_cancelled');
-    if (pctEl) pctEl.textContent = '—';
-    if (actionsEl) {
-      actionsEl.classList.remove('hidden');
-      actionsEl.innerHTML = `
-        <button class="btn-queue-action btn-queue-action-retry" data-action="retry" data-pkg-id="${data.pkgId}">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-          ${T('queue_btn_retry')}
-        </button>
-      `;
-    }
-  } else if (data.status === 'error' || data.status === 'in-use' || data.status === 'admin-needed') {
-    card.classList.add('item-error');
-    const isAdmin = data.status === 'admin-needed' || data.errorType === 'admin';
-    const isInUse = data.status === 'in-use' || data.errorType === 'in-use';
-
-    if (badge) {
-      if (isAdmin) {
-        badge.className = 'queue-status-badge badge-admin';
-        badge.innerHTML = `<span>${T('queue_badge_admin_needed')}</span>`;
-      } else if (isInUse) {
-        badge.className = 'queue-status-badge badge-in-use';
-        badge.innerHTML = `<span>${T('queue_badge_in_use')}</span>`;
-      } else {
-        badge.className = 'queue-status-badge badge-error';
-        badge.innerHTML = `<span>${T('queue_badge_error')}</span>`;
-      }
-    }
-    if (bytesEl) bytesEl.textContent = data.message || T('queue_msg_error');
-    if (speedEl) speedEl.textContent = T('queue_speed_stopped');
-    if (pctEl) pctEl.textContent = '—';
-
-    // Show actionable resolution buttons
-    if (actionsEl) {
-      actionsEl.classList.remove('hidden');
-      if (isAdmin) {
-        actionsEl.innerHTML = `
-          <button class="btn-queue-action btn-queue-action-admin" data-action="admin" data-pkg-id="${data.pkgId}">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            ${T('queue_btn_install_admin')}
-          </button>
-          <button class="btn-queue-action btn-queue-action-retry" data-action="retry" data-pkg-id="${data.pkgId}">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-            ${T('queue_btn_retry')}
-          </button>
-        `;
-      } else if (isInUse) {
-        actionsEl.innerHTML = `
-          <button class="btn-queue-action btn-queue-action-kill" data-action="kill-retry" data-pkg-id="${data.pkgId}">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            ${T('queue_btn_close_retry')}
-          </button>
-          <button class="btn-queue-action btn-queue-action-retry" data-action="retry" data-pkg-id="${data.pkgId}">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-            ${T('queue_btn_retry')}
-          </button>
-        `;
-      } else {
-        actionsEl.innerHTML = `
-          <button class="btn-queue-action btn-queue-action-retry" data-action="retry" data-pkg-id="${data.pkgId}">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-            ${T('queue_btn_retry')}
-          </button>
-          <button class="btn-queue-action btn-queue-action-admin" data-action="admin" data-pkg-id="${data.pkgId}">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            ${T('queue_btn_try_admin')}
-          </button>
-        `;
-      }
-    }
   }
 
-  // Update overall queue counters
-  if (queueItemsList) {
-    const completedCount = queueItemsList.querySelectorAll('.item-completed').length;
-    const totalCount = currentQueueItems.length;
-    if (statusQueueLabel) {
-      statusQueueLabel.textContent = T('queue_status_counter_pct', { done: completedCount, total: totalCount, pct: data.percent || 0 });
-    }
-    if (queueSummaryText) {
-      queueSummaryText.textContent = T('queue_summary_completed', { done: completedCount, total: totalCount });
-    }
-    if (queueGlobalMb && data.downloadedMB) {
-      queueGlobalMb.textContent = T('queue_global_mb_downloaded', { mb: data.downloadedMB });
-    }
-  }
+  updateRightDrawerLiveItem(data);
 }
 
 // ─── Filter & Sort State ───────────────────────────────────────────────────────
@@ -2981,7 +2739,7 @@ function renderPackageTable(packages) {
     const iconHtml = renderAppIcon(pkg);
     const pkgSrcLower = (pkg.source || '').toLowerCase();
     const sourceBadgeMap = {
-      msstore:   { cls: 'source-origin-msstore',   label: 'MS Store',  title: 'Microsoft Store' },
+      msstore:   { cls: 'source-origin-msstore',   label: '<svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 1h6.5v6.5H1V1zm7.5 0H15v6.5H8.5V1zM1 8.5h6.5V15H1V8.5zm7.5 0H15V15H8.5V8.5z"/></svg>Store',  title: 'Microsoft Store' },
       github:    { cls: 'source-origin-github',    label: 'GitHub',    title: 'GitHub Releases' },
       pip:       { cls: 'source-origin-pip',       label: 'pip',       title: 'Python PyPI (pip)' },
       pipx:      { cls: 'source-origin-pip',       label: 'pipx',      title: 'Python pipx' },
@@ -3304,6 +3062,51 @@ function renderUpdatesSelectionDrawer() {
       listEl.appendChild(item);
     });
 
+    const liveSummary = document.getElementById('updates-drawer-live-summary');
+    const liveDot = document.getElementById('updates-drawer-live-dot');
+    const liveTitle = document.getElementById('updates-drawer-live-title');
+    const livePct = document.getElementById('updates-drawer-live-pct');
+    const liveSub = document.getElementById('updates-drawer-live-sub');
+    const overallFill = document.getElementById('updates-drawer-overall-fill');
+
+    const activeEntry = updatesDrawerLiveState.find(i => i.status === 'downloading' || i.status === 'installing' || i.status === 'starting');
+    const errorCount = updatesDrawerLiveState.filter(i => i.status === 'error' || i.status === 'cancelled' || i.status === 'admin-needed' || i.status === 'in-use').length;
+    const settledCount = updatesDrawerLiveState.filter(i => settledStatuses.has(i.status)).length;
+    const overallPct = totalCount > 0 ? Math.round(((settledCount + (activeEntry ? (Number(activeEntry.percent) || 0) / 100 : 0)) / totalCount) * 100) : 0;
+
+    if (liveSummary) {
+      liveSummary.classList.remove('hidden');
+      if (liveDot) {
+        liveDot.className = 'selection-drawer-live-dot' + (!isQueueActive ? (errorCount > 0 ? ' is-error' : ' is-done') : '');
+      }
+      if (liveTitle && liveSub) {
+        if (activeEntry) {
+          if (activeEntry.status === 'installing') {
+            liveTitle.textContent = isEs ? `Instalando: ${activeEntry.name}` : `Installing: ${activeEntry.name}`;
+            liveSub.textContent = activeEntry.message || (isEs ? 'Aplicando paquete...' : 'Applying package...');
+          } else {
+            liveTitle.textContent = isEs ? `Descargando: ${activeEntry.name}` : `Downloading: ${activeEntry.name}`;
+            const totStr = (activeEntry.totalMB && activeEntry.totalMB !== '—') ? `${activeEntry.totalMB} MB` : '—';
+            const spdStr = (activeEntry.speedMBs && activeEntry.speedMBs !== '0.0' && activeEntry.speedMBs !== '—') ? ` • ${activeEntry.speedMBs} MB/s` : '';
+            liveSub.textContent = `${activeEntry.downloadedMB || '0.0'} MB / ${totStr} (${Math.round(activeEntry.percent || 0)}%)${spdStr}`;
+          }
+        } else if (isQueueActive) {
+          liveTitle.textContent = isEs ? 'Preparando siguiente paquete...' : 'Preparing next package...';
+          liveSub.textContent = `${doneCount} / ${totalCount}`;
+        } else {
+          liveTitle.textContent = errorCount > 0
+            ? (isEs ? `Finalizado (${errorCount} con error)` : `Finished (${errorCount} failed)`)
+            : (isEs ? 'Actualizaciones completadas' : 'Updates completed');
+          liveSub.textContent = isEs ? `${doneCount} de ${totalCount} actualizadas` : `${doneCount} of ${totalCount} updated`;
+        }
+      }
+      if (livePct) livePct.textContent = `${overallPct}%`;
+      if (overallFill) {
+        overallFill.style.width = `${overallPct}%`;
+        overallFill.className = 'selection-drawer-overall-fill' + (!isQueueActive ? (errorCount > 0 ? ' is-error' : ' is-done') : '');
+      }
+    }
+
     if (sizeLabelEl) sizeLabelEl.textContent = isEs ? 'Progreso total' : 'Overall progress';
     if (totalSizeEl) totalSizeEl.textContent = `${doneCount} / ${totalCount}`;
     if (ctaBtn && ctaLabel) {
@@ -3334,6 +3137,8 @@ function renderUpdatesSelectionDrawer() {
   }
 
   // SELECTION MODE
+  const liveSummary = document.getElementById('updates-drawer-live-summary');
+  if (liveSummary) liveSummary.classList.add('hidden');
   const selected = allPackages.filter(pkg => selectedPackageIds.has(pkg.id) && !isPinnedPackage(pkg) && !isSystemPackage(pkg));
   if (selected.length === 0 || currentTab === 'pinned') {
     drawer.classList.add('hidden');
@@ -3597,58 +3402,19 @@ function getTranslatedStatusText(text) {
 }
 
 function setStatusBar(title, subtitle = '', pct = null, status = 'idle') {
-  const displayTitle = getTranslatedStatusText(title);
-  const displaySubtitle = getTranslatedStatusText(subtitle);
-  if (progressText) progressText.textContent = displayTitle;
-  if (statusSubtext) statusSubtext.textContent = displaySubtitle;
-  
-  if (statusIndicator) {
-    statusIndicator.className = 'status-indicator';
-    if (status === 'busy') statusIndicator.classList.add('busy');
-    if (status === 'error') statusIndicator.classList.add('error');
-  }
-
   const hasPct = (pct !== null && pct !== undefined && pct !== '');
-  if (progressPct) {
-    progressPct.textContent = hasPct ? `${Math.round(Number(pct))}%` : '';
-  }
-
-  if (progressBar) {
+  if (window.electronAPI && typeof window.electronAPI.setTaskbarProgress === 'function') {
     if (hasPct) {
       const numPct = Math.min(100, Math.max(0, Number(pct)));
-      progressBar.classList.remove('indeterminate');
-      
-      const currentWidth = parseFloat(progressBar.style.width) || 0;
-      // If resetting from completed or near 100%, snap to start instantly to avoid backwards animation
-      if (numPct === 0 || (currentWidth >= 95 && numPct < currentWidth)) {
-        progressBar.style.transition = 'none';
-        progressBar.style.width = `${numPct}%`;
-        void progressBar.offsetWidth; // Force DOM reflow
+      if (status === 'idle' && numPct >= 100) {
+        window.electronAPI.setTaskbarProgress(-1);
       } else {
-        progressBar.style.transition = 'width 0.35s cubic-bezier(0.4, 0, 0.2, 1)';
-        progressBar.style.width = `${numPct}%`;
-      }
-      if (window.electronAPI && typeof window.electronAPI.setTaskbarProgress === 'function') {
-        if (status === 'idle' && numPct >= 100) {
-          window.electronAPI.setTaskbarProgress(-1);
-        } else {
-          window.electronAPI.setTaskbarProgress(numPct / 100, status === 'error' ? 'error' : 'normal');
-        }
+        window.electronAPI.setTaskbarProgress(numPct / 100, status === 'error' ? 'error' : 'normal');
       }
     } else if (status === 'busy') {
-      progressBar.classList.add('indeterminate');
-      progressBar.style.transition = 'none';
-      progressBar.style.width = '';
-      if (window.electronAPI && typeof window.electronAPI.setTaskbarProgress === 'function') {
-        window.electronAPI.setTaskbarProgress(2, 'indeterminate');
-      }
+      window.electronAPI.setTaskbarProgress(2, 'indeterminate');
     } else {
-      progressBar.classList.remove('indeterminate');
-      progressBar.style.transition = 'width 0.3s ease';
-      progressBar.style.width = '0%';
-      if (window.electronAPI && typeof window.electronAPI.setTaskbarProgress === 'function') {
-        window.electronAPI.setTaskbarProgress(-1);
-      }
+      window.electronAPI.setTaskbarProgress(-1);
     }
   }
 }
@@ -4185,52 +3951,56 @@ function bindNavigation() {
   const navUpdates = document.getElementById('nav-updates');
   const navUninstaller = document.getElementById('nav-uninstaller');
   const navGpu = document.getElementById('nav-gpu');
+  const navTweaks = document.getElementById('nav-tweaks');
   const navRestore = document.getElementById('nav-restore');
   const navCleaner = document.getElementById('nav-cleaner');
   const navBundles = document.getElementById('nav-bundles');
-  const navBgApps = document.getElementById('nav-bgapps');
 
   const sidebarUpdatesControls = document.getElementById('sidebar-updates-controls');
   const sidebarUninstallerControls = document.getElementById('sidebar-uninstaller-controls');
   const sidebarGpuControls = document.getElementById('sidebar-gpu-controls');
+  const sidebarTweaksControls = document.getElementById('sidebar-tweaks-controls');
   const sidebarRestoreControls = document.getElementById('sidebar-restore-controls');
   const sidebarCleanerControls = document.getElementById('sidebar-cleaner-controls');
   const sidebarBundlesControls = document.getElementById('sidebar-bundles-controls');
-  const sidebarBgAppsControls = document.getElementById('sidebar-bgapps-controls');
 
   const mainUpdatesView = document.getElementById('main-updates-view');
   const mainUninstallerView = document.getElementById('main-uninstaller-view');
   const mainGpuView = document.getElementById('main-gpu-view');
+  const mainTweaksView = document.getElementById('main-tweaks-view');
   const mainRestoreView = document.getElementById('main-restore-view');
   const mainCleanerView = document.getElementById('main-cleaner-view');
   const mainBundlesView = document.getElementById('main-bundles-view');
-  const mainBgAppsView = document.getElementById('main-bgapps-view');
 
   const switchView = (target) => {
     currentMainView = target;
     if (navUpdates) navUpdates.classList.toggle('active', target === 'updates');
     if (navUninstaller) navUninstaller.classList.toggle('active', target === 'uninstaller');
     if (navGpu) navGpu.classList.toggle('active', target === 'gpu');
+    if (navTweaks) navTweaks.classList.toggle('active', target === 'tweaks');
     if (navRestore) navRestore.classList.toggle('active', target === 'restore');
     if (navCleaner) navCleaner.classList.toggle('active', target === 'cleaner');
     if (navBundles) navBundles.classList.toggle('active', target === 'bundles');
-    if (navBgApps) navBgApps.classList.toggle('active', target === 'bgapps');
 
     if (sidebarUpdatesControls) sidebarUpdatesControls.classList.toggle('hidden', target !== 'updates');
     if (sidebarUninstallerControls) sidebarUninstallerControls.classList.toggle('hidden', target !== 'uninstaller');
     if (sidebarGpuControls) sidebarGpuControls.classList.toggle('hidden', target !== 'gpu');
+    if (sidebarTweaksControls) sidebarTweaksControls.classList.toggle('hidden', target !== 'tweaks');
     if (sidebarRestoreControls) sidebarRestoreControls.classList.toggle('hidden', target !== 'restore');
     if (sidebarCleanerControls) sidebarCleanerControls.classList.toggle('hidden', target !== 'cleaner');
     if (sidebarBundlesControls) sidebarBundlesControls.classList.toggle('hidden', target !== 'bundles');
-    if (sidebarBgAppsControls) sidebarBgAppsControls.classList.toggle('hidden', target !== 'bgapps');
 
     if (mainUpdatesView) mainUpdatesView.classList.toggle('hidden', target !== 'updates');
     if (mainUninstallerView) mainUninstallerView.classList.toggle('hidden', target !== 'uninstaller');
     if (mainGpuView) mainGpuView.classList.toggle('hidden', target !== 'gpu');
+    if (mainTweaksView) mainTweaksView.classList.toggle('hidden', target !== 'tweaks');
     if (mainRestoreView) mainRestoreView.classList.toggle('hidden', target !== 'restore');
     if (mainCleanerView) mainCleanerView.classList.toggle('hidden', target !== 'cleaner');
     if (mainBundlesView) mainBundlesView.classList.toggle('hidden', target !== 'bundles');
-    if (mainBgAppsView) mainBgAppsView.classList.toggle('hidden', target !== 'bgapps');
+
+    if (target === 'tweaks' && typeof window.__loadPcTweaks === 'function') {
+      window.__loadPcTweaks();
+    }
 
     if (target === 'uninstaller' && allInstalledApps.length === 0) {
       handleScanInstalled();
@@ -4254,20 +4024,25 @@ function bindNavigation() {
           if (currentMainView === 'bundles') renderBundlesTable();
         });
       }
+      if (exportedWingetIds.size === 0 && window.electronAPI?.exportInstalledToPack) {
+        window.electronAPI.exportInstalledToPack().then(res => {
+          if (res && res.success && Array.isArray(res.packages)) {
+            exportedWingetIds = new Set(res.packages.map(p => String(p.id || '').trim().toLowerCase()).filter(Boolean));
+            if (currentMainView === 'bundles') renderBundlesTable();
+          }
+        }).catch(() => {});
+      }
       renderBundlesTable();
-    }
-    if (target === 'bgapps' && typeof window.__scanBackgroundApps === 'function') {
-      window.__scanBackgroundApps();
     }
   };
 
   if (navUpdates) navUpdates.addEventListener('click', () => switchView('updates'));
   if (navUninstaller) navUninstaller.addEventListener('click', () => switchView('uninstaller'));
   if (navGpu) navGpu.addEventListener('click', () => switchView('gpu'));
+  if (navTweaks) navTweaks.addEventListener('click', () => switchView('tweaks'));
   if (navRestore) navRestore.addEventListener('click', () => switchView('restore'));
   if (navCleaner) navCleaner.addEventListener('click', () => switchView('cleaner'));
   if (navBundles) navBundles.addEventListener('click', () => switchView('bundles'));
-  if (navBgApps) navBgApps.addEventListener('click', () => switchView('bgapps'));
 }
 
 function bindUninstallerControls() {
@@ -4891,7 +4666,7 @@ function renderInstalledAppsTable(apps) {
 
     const iconHtml = renderAppIcon(app);
     const sourceBadgeHtml = app.sourceType === 'msstore'
-      ? `<span class="source-origin-badge source-origin-msstore" title="Microsoft Store / MSIX">MS Store</span>`
+      ? `<span class="source-origin-badge source-origin-msstore" title="Microsoft Store / MSIX"><svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 1h6.5v6.5H1V1zm7.5 0H15v6.5H8.5V1zM1 8.5h6.5V15H1V8.5zm7.5 0H15V15H8.5V8.5z"/></svg>Store</span>`
       : (app.sourceType === 'portable'
           ? `<span class="source-origin-badge source-origin-portable" title="WinGet Portable">Portable</span>`
           : '');
@@ -6024,7 +5799,7 @@ function buildGpuSuites(isNvidia, isAmd, isIntel, status) {
       source: 'winget',
       isInstalled: !!status.NVCleanstall,
       version: '',
-      appId: '',
+      appId: status.NVCleanstallPath || '',
       recommended: false,
       badgeText: isEs ? 'Sin Telemetría' : 'No Telemetry',
       iconSvg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>',
@@ -7107,8 +6882,8 @@ async function handleCheckForAppUpdates(manual = false) {
       if (manual) {
         showToast(
           isEs
-            ? `¡Wingetix ya está actualizado a la versión más reciente (v${res.currentVersion || '1.3.1'})!`
-            : `Wingetix is already up to date (v${res.currentVersion || '1.3.1'})!`,
+            ? `¡Wingetix ya está actualizado a la versión más reciente (v${res.currentVersion || '1.3.2'})!`
+            : `Wingetix is already up to date (v${res.currentVersion || '1.3.2'})!`,
           'success'
         );
       }
@@ -7405,13 +7180,93 @@ function setCleanerScanningUI(scanning) {
   }
 }
 
+const ESSENTIAL_CLEANER_IDS = new Set(['winget-cache', 'user-temp', 'crash-dumps', 'system-temp']);
+
+function createCleanerCardElement(cat) {
+  const card = document.createElement('div');
+  const isChecked = selectedCleanerCategoryIds.has(cat.id);
+  card.className = `cleaner-card glass ${isChecked ? 'selected' : ''}`;
+  card.id = `cleaner-card-${cat.id}`;
+
+  const title = window.i18n ? window.i18n.t(cat.nameKey) : cat.nameKey;
+  const desc = window.i18n ? window.i18n.t(cat.descKey) : cat.descKey;
+  const openFolderTxt = window.i18n ? window.i18n.t('cleaner_card_open_folder') : 'Open Folder';
+  const filesCountTxt = window.i18n ? window.i18n.t('cleaner_files_count', { count: cat.count }) : `${cat.count} files`;
+
+  card.innerHTML = `
+    <div class="cleaner-card-header">
+      <input type="checkbox" id="chk-cleaner-${cat.id}" class="cleaner-checkbox" ${isChecked ? 'checked' : ''} aria-label="${title}">
+      <div class="cleaner-card-header-titles">
+        <h4 class="cleaner-card-title">${title}</h4>
+        <p class="cleaner-card-desc">${desc}</p>
+      </div>
+    </div>
+    <div class="cleaner-card-path" title="${cat.primaryPath}">
+      ${cat.primaryPath || '—'}
+    </div>
+    <div class="cleaner-card-footer">
+      <div class="cleaner-card-stats">
+        <span class="cleaner-size-badge">${cat.sizeFormatted}</span>
+        <span class="cleaner-count-badge">${filesCountTxt}</span>
+      </div>
+      ${cat.primaryPath ? `
+        <button class="cleaner-card-open-btn" data-folder="${encodeURIComponent(cat.primaryPath)}">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <span>${openFolderTxt}</span>
+        </button>
+      ` : ''}
+    </div>
+  `;
+
+  const chk = card.querySelector(`#chk-cleaner-${cat.id}`);
+  if (chk) {
+    chk.addEventListener('change', (e) => {
+      if (e.target.checked) {
+        selectedCleanerCategoryIds.add(cat.id);
+        card.classList.add('selected');
+      } else {
+        selectedCleanerCategoryIds.delete(cat.id);
+        card.classList.remove('selected');
+      }
+      updateCleanerStatsUI();
+    });
+  }
+
+  card.addEventListener('click', (e) => {
+    if (e.target.closest('.cleaner-card-open-btn') || e.target === chk) return;
+    if (chk) {
+      chk.checked = !chk.checked;
+      chk.dispatchEvent(new Event('change'));
+    }
+  });
+
+  const openBtn = card.querySelector('.cleaner-card-open-btn');
+  if (openBtn) {
+    openBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const fPath = decodeURIComponent(openBtn.getAttribute('data-folder'));
+      if (window.electronAPI && window.electronAPI.openCleanerFolder) {
+        window.electronAPI.openCleanerFolder(fPath);
+      }
+    });
+  }
+
+  return card;
+}
+
 function renderCleanerCards(categories) {
   const container = document.getElementById('cleaner-cards-grid');
+  const advWrapper = document.getElementById('cleaner-advanced-wrapper');
+  const advGrid = document.getElementById('cleaner-advanced-cards-grid');
+  const advLabel = document.getElementById('cleaner-advanced-toggle-label');
   const completedBanner = document.getElementById('cleaner-completed-banner');
   if (!container) return;
 
   container.innerHTML = '';
+  if (advGrid) advGrid.innerHTML = '';
+
   if (!categories || categories.length === 0) {
+    if (advWrapper) advWrapper.classList.add('hidden');
     if (completedBanner) completedBanner.classList.remove('hidden');
     return;
   }
@@ -7423,92 +7278,43 @@ function renderCleanerCards(categories) {
     if (completedBanner) completedBanner.classList.add('hidden');
   }
 
-  categories.forEach(cat => {
-    const card = document.createElement('div');
-    const isChecked = selectedCleanerCategoryIds.has(cat.id);
-    card.className = `cleaner-card glass ${isChecked ? 'selected' : ''}`;
-    card.id = `cleaner-card-${cat.id}`;
+  const essentialCats = categories.filter(c => ESSENTIAL_CLEANER_IDS.has(c.id));
+  const advancedCats = categories.filter(c => !ESSENTIAL_CLEANER_IDS.has(c.id));
 
-    const title = window.i18n ? window.i18n.t(cat.nameKey) : cat.nameKey;
-    const desc = window.i18n ? window.i18n.t(cat.descKey) : cat.descKey;
-    const openFolderTxt = window.i18n ? window.i18n.t('cleaner_card_open_folder') : 'Open Folder';
-    const filesCountTxt = window.i18n ? window.i18n.t('cleaner_files_count', { count: cat.count }) : `${cat.count} files`;
+  essentialCats.forEach(cat => container.appendChild(createCleanerCardElement(cat)));
 
-    let iconSvg = '';
-    if (cat.icon === 'package') {
-      iconSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="16.5" y1="9.4" x2="7.55" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`;
-    } else if (cat.icon === 'flame') {
-      iconSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`;
-    } else if (cat.icon === 'activity') {
-      iconSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`;
-    } else {
-      iconSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`;
-    }
-
-    card.innerHTML = `
-      <div class="cleaner-card-header">
-        <input type="checkbox" id="chk-cleaner-${cat.id}" class="cleaner-checkbox" ${isChecked ? 'checked' : ''} aria-label="${title}">
-        <div class="cleaner-card-header-titles">
-          <h4 class="cleaner-card-title">${title}</h4>
-          <p class="cleaner-card-desc">${desc}</p>
-        </div>
-      </div>
-      <div class="cleaner-card-path" title="${cat.primaryPath}">
-        ${cat.primaryPath || '—'}
-      </div>
-      <div class="cleaner-card-footer">
-        <div class="cleaner-card-stats">
-          <span class="cleaner-size-badge">${cat.sizeFormatted}</span>
-          <span class="cleaner-count-badge">${filesCountTxt}</span>
-        </div>
-        ${cat.primaryPath ? `
-          <button class="cleaner-card-open-btn" data-folder="${encodeURIComponent(cat.primaryPath)}">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-            <span>${openFolderTxt}</span>
-          </button>
-        ` : ''}
-      </div>
-    `;
-
-    // Event listener for checkbox
-    const chk = card.querySelector(`#chk-cleaner-${cat.id}`);
-    if (chk) {
-      chk.addEventListener('change', (e) => {
-        if (e.target.checked) {
-          selectedCleanerCategoryIds.add(cat.id);
-          card.classList.add('selected');
-        } else {
-          selectedCleanerCategoryIds.delete(cat.id);
-          card.classList.remove('selected');
-        }
-        updateCleanerStatsUI();
-      });
-    }
-
-    // Clicking anywhere on card (except open folder button and checkbox itself) toggles checkbox
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.cleaner-card-open-btn') || e.target === chk) return;
-      if (chk) {
-        chk.checked = !chk.checked;
-        chk.dispatchEvent(new Event('change'));
+  if (advWrapper && advGrid) {
+    if (advancedCats.length > 0) {
+      advWrapper.classList.remove('hidden');
+      advancedCats.forEach(cat => advGrid.appendChild(createCleanerCardElement(cat)));
+      const advTotalBytes = advancedCats.reduce((sum, c) => sum + (c.size || 0), 0);
+      if (advLabel) {
+        const isEs = window.i18n?.currentLang === 'es';
+        const baseTxt = isEs ? 'Cachés opcionales y avanzadas del sistema' : 'Optional & advanced system caches';
+        advLabel.textContent = advTotalBytes > 0 ? `${baseTxt} (${formatBytesFromRenderer(advTotalBytes)})` : baseTxt;
       }
-    });
+    } else {
+      advWrapper.classList.add('hidden');
+    }
+  }
+}
 
-    // Event listener for open folder
-    const openBtn = card.querySelector('.cleaner-card-open-btn');
-    if (openBtn) {
-      openBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const fPath = decodeURIComponent(openBtn.getAttribute('data-folder'));
-        if (window.electronAPI && window.electronAPI.openCleanerFolder) {
-          window.electronAPI.openCleanerFolder(fPath);
-        }
+(function bindCleanerAdvancedToggle() {
+  const bind = () => {
+    const btnToggle = document.getElementById('btn-toggle-advanced-cleaner');
+    const container = document.getElementById('cleaner-advanced-container');
+    if (btnToggle && container && !btnToggle.dataset.bound) {
+      btnToggle.dataset.bound = 'true';
+      btnToggle.addEventListener('click', () => {
+        const expanded = btnToggle.getAttribute('aria-expanded') === 'true';
+        btnToggle.setAttribute('aria-expanded', String(!expanded));
+        container.classList.toggle('hidden', expanded);
       });
     }
-
-    container.appendChild(card);
-  });
-}
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();
 
 function updateCleanerCategoryCardsSelection() {
   if (!cleanerScanData || !cleanerScanData.categories) return;
@@ -8315,33 +8121,49 @@ function openPickInstalledModal() {
   });
 }
 
+let exportedWingetIds = new Set();
+
+function normPackToken(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/\.(exe|msi|msix)$/i, '')
+    .replace(/\b(x64|x86|64-bit|32-bit|user|system)\b/gi, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
 function findInstalledApp(pkg) {
-  if (!allInstalledApps || allInstalledApps.length === 0 || !pkg) return null;
+  if (!pkg) return null;
   const pId = String(pkg.id || '').trim().toLowerCase();
   const pName = String(pkg.name || '').trim().toLowerCase();
 
-  return allInstalledApps.find(a => {
-    const aId = String(a.id || '').trim().toLowerCase();
-    const aName = String(a.name || '').trim().toLowerCase();
+  const pNormId = normPackToken(pId);
+  const pNormName = normPackToken(pName);
+  const pSegments = pId.split('.').map(x => normPackToken(x)).filter(x => x.length >= 3 && x !== 'exe' && x !== 'msi');
+  const pLast = pSegments.length ? pSegments[pSegments.length - 1] : '';
+  const pVendorApp = pSegments.length >= 2 ? `${pSegments[0]}${pSegments[pSegments.length - 1]}` : '';
 
-    // 1. Direct ID match
-    if (pId && aId && aId === pId) return true;
-    // 2. Direct Name match (if length >= 3)
-    if (pName && aName && aName === pName && pName.length >= 3) return true;
-    // 3. ID matches Name
-    if (pId && aName && aName === pId) return true;
-    if (pName && aId && aId === pName) return true;
-    // 4. Namespaced match (e.g. ByteDance.CapCut -> CapCut)
-    if (pId.includes('.')) {
-      const last = pId.split('.').pop();
-      if (last && last.length >= 3 && (aId === last || aName === last)) return true;
-    }
-    if (aId.includes('.')) {
-      const last = aId.split('.').pop();
-      if (last && last.length >= 3 && (pId === last || pName === last)) return true;
-    }
-    return false;
-  }) || null;
+  if (allInstalledApps && allInstalledApps.length > 0) {
+    const found = allInstalledApps.find(a => {
+      const aId = String(a.id || '').trim().toLowerCase();
+      const aName = String(a.name || '').trim().toLowerCase();
+      if (pId && aId && aId === pId) return true;
+      if (pName && aName && aName === pName && pName.length >= 3) return true;
+
+      const aNormName = normPackToken(aName);
+      const aNormId = normPackToken(aId);
+      if (pNormName && pNormName.length >= 4 && (aNormName === pNormName || aNormName.includes(pNormName) || pNormName.includes(aNormName))) return true;
+      if (pVendorApp && pVendorApp.length >= 6 && (aNormName === pVendorApp || aNormName.includes(pVendorApp))) return true;
+      if (pLast && pLast.length >= 4 && (aNormName === pLast || aNormId === pLast || aNormName.startsWith(pLast))) return true;
+      if (pNormId && pNormId.length >= 5 && aNormId === pNormId) return true;
+      return false;
+    });
+    if (found) return found;
+  }
+
+  if (pId && exportedWingetIds.has(pId)) {
+    return { id: pkg.id, name: pkg.name || pkg.id, installedViaWinget: true };
+  }
+  return null;
 }
 
 function renderBundlesTable() {
@@ -9019,423 +8841,304 @@ function logActivityEvent(entry) {
   else bind();
 })();
 
-// ─── Background User Apps Module (v1.3.1) ──────────────────────────────────────
-(function initBackgroundAppsModule() {
-  let allBgApps = [];
-  let filteredBgApps = [];
-  const selectedBgIds = new Set();
-  let bgAppsTab = 'active'; // 'active' | 'pinned'
-  let scanning = false;
-
-  const PINNED_STORAGE_KEY = 'wingetix_bgapps_pinned_ids';
-  const loadPinnedBgIds = () => {
-    try {
-      const arr = JSON.parse(localStorage.getItem(PINNED_STORAGE_KEY) || '[]');
-      return new Set(Array.isArray(arr) ? arr : []);
-    } catch (_) {
-      return new Set();
-    }
-  };
-  const pinnedBgIds = loadPinnedBgIds();
-  const savePinnedBgIds = () => {
-    try { localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(Array.from(pinnedBgIds))); } catch (_) {}
-  };
+// ─── Per-App DirectX GPU Preferences Module (v1.3.2) ─────────────────────────
+(function initGpuAppPreferencesModule() {
+  let gpuPrefItems = [];
+  let selectedApp = null;
+  let powerPlans = [];
+  let loadedOnce = false;
 
   const isEs = () => !!(window.i18n && window.i18n.currentLang === 'es');
 
-  function syncBgAppsTabsUI() {
+  function applyTranslations() {
     const es = isEs();
-    const activeCount = allBgApps.filter(a => !pinnedBgIds.has(a.id)).length;
-    const pinnedCount = allBgApps.filter(a => pinnedBgIds.has(a.id)).length;
+    const toggleLbl = document.getElementById('gpu-app-prefs-toggle-label');
+    const titleEl = document.getElementById('gpu-prefs-title');
+    const descEl = document.getElementById('gpu-prefs-desc');
+    const addLbl = document.getElementById('btn-gpu-prefs-add-label');
+    const autoT = document.getElementById('gpu-choice-auto-title');
+    const autoS = document.getElementById('gpu-choice-auto-sub');
+    const dgpuT = document.getElementById('gpu-choice-dgpu-title');
+    const dgpuS = document.getElementById('gpu-choice-dgpu-sub');
+    const igpuT = document.getElementById('gpu-choice-igpu-title');
+    const igpuS = document.getElementById('gpu-choice-igpu-sub');
+    const planToggleLbl = document.getElementById('gpu-pref-plan-toggle-label');
 
-    const tabActive = document.getElementById('tab-bgapps-active');
-    const tabPinned = document.getElementById('tab-bgapps-pinned');
-    const lblActive = document.getElementById('tab-bgapps-active-label');
-    const lblPinned = document.getElementById('tab-bgapps-pinned-label');
-    const bdgActive = document.getElementById('badge-bgapps-active');
-    const bdgPinned = document.getElementById('badge-bgapps-pinned');
-
-    if (tabActive) tabActive.classList.toggle('active', bgAppsTab === 'active');
-    if (tabPinned) tabPinned.classList.toggle('active', bgAppsTab === 'pinned');
-    if (lblActive) lblActive.textContent = es ? 'Apps en 2º Plano' : 'Background Apps';
-    if (lblPinned) lblPinned.textContent = es ? 'Fijadas / Protegidas' : 'Pinned / Protected';
-    if (bdgActive) bdgActive.textContent = String(activeCount);
-    if (bdgPinned) bdgPinned.textContent = String(pinnedCount);
+    const baseToggle = es
+      ? 'Preferencias de GPU por aplicación (Automático / Dedicada / Integrada)'
+      : 'Per-app GPU preferences (Automatic / Dedicated / Integrated)';
+    if (toggleLbl) {
+      toggleLbl.textContent = gpuPrefItems.length > 0 ? `${baseToggle} (${gpuPrefItems.length})` : baseToggle;
+    }
+    if (titleEl) titleEl.textContent = es ? 'Preferencia de Gráfica por Aplicación' : 'Per-App Graphics Preference';
+    if (descEl) {
+      descEl.textContent = es
+        ? 'Elige una aplicación (.exe) y selecciona si debe usar Automático, GPU Dedicada o GPU Integrada.'
+        : 'Choose an application (.exe) and assign it to Automatic, Dedicated GPU, or Integrated GPU.';
+    }
+    if (addLbl) addLbl.textContent = es ? 'Elegir aplicación (.exe)' : 'Choose Application (.exe)';
+    if (autoT) autoT.textContent = es ? 'Automático' : 'Automatic';
+    if (autoS) autoS.textContent = es ? 'Windows decide' : 'Windows decides';
+    if (dgpuT) dgpuT.textContent = es ? 'GPU Dedicada' : 'Dedicated GPU';
+    if (dgpuS) dgpuS.textContent = es ? 'Alto rendimiento' : 'High performance';
+    if (igpuT) igpuT.textContent = es ? 'GPU Integrada' : 'Integrated GPU';
+    if (igpuS) igpuS.textContent = es ? 'Ahorro de energía' : 'Power saving';
+    if (planToggleLbl) {
+      planToggleLbl.textContent = es
+        ? 'Opcional: Plan de rendimiento (Plan de energía de Windows)'
+        : 'Optional: App Performance Plan (Windows Power Plan)';
+    }
   }
 
-  function syncBgAppsSelectionUI() {
-    const count = selectedBgIds.size;
-    const es = isEs();
-    const btnSidebar = document.getElementById('btn-kill-selected-bgapps');
-    const lblSidebar = document.getElementById('btn-kill-selected-bgapps-label');
-    const btnTopbar = document.getElementById('btn-bgapps-kill-topbar');
-    const lblTopbar = document.getElementById('btn-bgapps-kill-topbar-label');
-    const chkAll = document.getElementById('chk-all-bgapps-header');
+  function renderSelectedPanel() {
+    const panel = document.getElementById('gpu-pref-selected-panel');
+    const iconWrap = document.getElementById('gpu-pref-selected-icon');
+    const nameEl = document.getElementById('gpu-pref-selected-name');
+    const pathEl = document.getElementById('gpu-pref-selected-path');
+    if (!panel) return;
 
-    if (btnSidebar) btnSidebar.disabled = count === 0;
-    if (lblSidebar) {
-      lblSidebar.textContent = count > 0
-        ? (es ? `Finalizar Seleccionadas (${count})` : `End Selected (${count})`)
-        : (es ? 'Finalizar Seleccionadas' : 'End Selected');
+    if (!selectedApp) {
+      panel.classList.add('hidden');
+      return;
     }
-    if (btnTopbar) btnTopbar.classList.toggle('hidden', count === 0);
-    if (lblTopbar) {
-      lblTopbar.textContent = es ? `Finalizar Seleccionadas (${count})` : `End Selected (${count})`;
+    panel.classList.remove('hidden');
+
+    if (iconWrap) {
+      iconWrap.innerHTML = selectedApp.iconBase64
+        ? `<img src="${selectedApp.iconBase64}" class="app-icon-img" alt="" />`
+        : `<div class="app-icon-badge">${escapeHtml((selectedApp.name || '?').slice(0, 2).toUpperCase())}</div>`;
     }
-    if (chkAll) {
-      if (filteredBgApps.length === 0) {
-        chkAll.checked = false;
-        chkAll.indeterminate = false;
+    if (nameEl) nameEl.textContent = selectedApp.name || '';
+    if (pathEl) pathEl.textContent = selectedApp.exePath || '';
+
+    document.querySelectorAll('#gpu-pref-mode-buttons .gpu-pref-choice-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.mode === selectedApp.mode);
+    });
+  }
+
+  function renderPowerPlans() {
+    const wrap = document.getElementById('gpu-pref-plan-buttons');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    const es = isEs();
+    if (!powerPlans.length) {
+      wrap.innerHTML = `<span style="font-size:11px;color:#6b7280;">${escapeHtml(es ? 'No se detectaron planes de energía.' : 'No power plans detected.')}</span>`;
+      return;
+    }
+    powerPlans.forEach(plan => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `gpu-pref-plan-btn ${plan.active ? 'active' : ''}`;
+      btn.textContent = plan.name;
+      btn.addEventListener('click', async () => {
+        if (plan.active) return;
+        const res = await window.electronAPI.setPowerPlan(plan.guid);
+        if (res && res.success) {
+          powerPlans.forEach(p => { p.active = p.guid === plan.guid; });
+          renderPowerPlans();
+          showToast(
+            isEs() ? `Plan de rendimiento cambiado a: ${plan.name}` : `Power plan switched to: ${plan.name}`,
+            'success'
+          );
+        } else {
+          showToast(res?.error || 'Could not switch power plan.', 'error');
+        }
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  async function applyModeForApp(appObj, mode) {
+    if (!appObj || !appObj.exePath) return;
+    const res = await window.electronAPI.setGpuAppPreference({ exePath: appObj.exePath, mode });
+    if (res && res.success) {
+      appObj.mode = mode;
+      const existing = gpuPrefItems.find(x => x.exePath.toLowerCase() === appObj.exePath.toLowerCase());
+      if (existing) {
+        existing.mode = mode;
       } else {
-        const visSel = filteredBgApps.filter(a => selectedBgIds.has(a.id)).length;
-        chkAll.checked = visSel > 0 && visSel === filteredBgApps.length;
-        chkAll.indeterminate = visSel > 0 && visSel < filteredBgApps.length;
+        gpuPrefItems.unshift({ ...appObj });
       }
+      renderSelectedPanel();
+      renderList();
+      showToast(
+        isEs()
+          ? `${appObj.name}: ${mode === 'high' ? 'GPU Dedicada' : (mode === 'power' ? 'GPU Integrada' : 'Automático')}`
+          : `${appObj.name}: set to ${mode === 'high' ? 'Dedicated GPU' : (mode === 'power' ? 'Integrated GPU' : 'Automatic')}`,
+        'success'
+      );
+    } else {
+      showToast(res?.error || 'Failed to update GPU preference.', 'error');
     }
   }
 
-  function renderBgAppsTable() {
-    const tbody = document.getElementById('bgapps-tbody');
-    const tableWrapper = document.getElementById('bgapps-table-wrapper');
-    const stateEmpty = document.getElementById('state-bgapps-empty');
-    if (!tbody || !tableWrapper) return;
-
-    const validIds = new Set(allBgApps.filter(a => !pinnedBgIds.has(a.id)).map(a => a.id));
-    for (const id of Array.from(selectedBgIds)) {
-      if (!validIds.has(id)) selectedBgIds.delete(id);
-    }
-
-    syncBgAppsTabsUI();
-
-    if (allBgApps.length === 0) {
-      tableWrapper.classList.add('hidden');
-      if (stateEmpty) stateEmpty.classList.remove('hidden');
-      syncBgAppsSelectionUI();
-      return;
-    }
-
-    if (stateEmpty) stateEmpty.classList.add('hidden');
-    tableWrapper.classList.remove('hidden');
-    tbody.innerHTML = '';
-
+  function renderList() {
+    const listEl = document.getElementById('gpu-prefs-list');
+    if (!listEl) return;
+    applyTranslations();
     const es = isEs();
-    if (!filteredBgApps.length) {
-      const emptyMsg = bgAppsTab === 'pinned'
-        ? (es ? 'No tienes apps fijadas en segundo plano. Usa la chincheta para proteger apps como Wallpaper Engine o G HUB.' : 'No pinned background apps yet. Click the pin icon to protect apps you want to keep running.')
-        : (es ? 'No hay apps sin fijar en segundo plano.' : 'No unpinned background apps found.');
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 28px; color: #8a8f98; font-size: 13px;">${escapeHtml(emptyMsg)}</td></tr>`;
-      syncBgAppsSelectionUI();
+
+    if (!gpuPrefItems.length) {
+      listEl.innerHTML = `<div class="gpu-prefs-empty">${escapeHtml(
+        es
+          ? 'No hay aplicaciones configuradas todavía. Pulsa "Elegir aplicación (.exe)" para asignar Automático, GPU Dedicada o GPU Integrada.'
+          : 'No configured applications yet. Click "Choose Application (.exe)" to assign Automatic, Dedicated GPU, or Integrated GPU.'
+      )}</div>`;
       return;
     }
 
-    const endLabel = es ? 'Finalizar' : 'End App';
-    const disableStartupLabel = es ? 'Quitar Inicio' : 'Disable Startup';
+    const lblDef = es ? 'Automático' : 'Automatic';
+    const lblPower = es ? 'Integrada' : 'Integrated';
+    const lblHigh = es ? 'Dedicada' : 'Dedicated';
 
-    filteredBgApps.forEach(app => {
-      const isPinned = pinnedBgIds.has(app.id);
-      const isSel = !isPinned && selectedBgIds.has(app.id);
-      const tr = document.createElement('tr');
-      tr.className = isSel ? 'package-row selected' : 'package-row';
-      const isHeavy = (app.ramBytes || 0) >= 250 * 1024 * 1024;
-      const iconHtml = app.iconBase64
-        ? `<img src="${app.iconBase64}" class="app-icon-img" alt="" />`
-        : `<div class="app-icon-badge">${escapeHtml((app.name || '?').slice(0, 2).toUpperCase())}</div>`;
+    listEl.innerHTML = '';
+    gpuPrefItems.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'gpu-pref-row clickable';
+      const iconHtml = item.iconBase64
+        ? `<img src="${item.iconBase64}" class="app-icon-img" alt="" />`
+        : `<div class="app-icon-badge">${escapeHtml((item.name || '?').slice(0, 2).toUpperCase())}</div>`;
 
-      const isAutoSvc = app.startupScope === 'windows_service_auto';
-      const isMsixBg = app.startupScope === 'msix_background';
-      const startupBadgeText = isAutoSvc ? 'Auto-Service' : (isMsixBg ? (es ? '2º Plano' : 'BG Allowed') : 'Startup');
-      const startupBadgeTitle = isAutoSvc
-        ? (es ? 'Servicio automático de Windows (arranca aunque no abras la app)' : 'Windows Automatic Service (starts on boot even if you never open the app)')
-        : isMsixBg
-          ? (es ? 'Windows permite que esta app se ejecute en segundo plano' : 'Windows currently allows this app to run in the background')
-          : (es ? 'Se inicia automáticamente con Windows' : 'Launches automatically with Windows');
-      const startupBadge = app.hasStartup
-        ? `<span class="bgapps-startup-badge" title="${escapeHtml(startupBadgeTitle)}">${escapeHtml(startupBadgeText)}</span>`
-        : '';
-
-      const disableBtnText = isAutoSvc
-        ? (es ? 'Quitar Auto-Inicio' : 'Disable Auto-Start')
-        : isMsixBg
-          ? (es ? 'Bloquear 2º Plano' : 'Block Background')
-          : disableStartupLabel;
-      const disableBtnTitle = isAutoSvc
-        ? (es ? 'Cambiar servicio a Manual y detenerlo (no volverá a arrancar solo al encender el PC)' : 'Set service to Manual and stop it (will not auto-start on boot)')
-        : isMsixBg
-          ? (es ? 'Cambiar permiso de Windows a "Nunca" en segundo plano (sin UAC)' : 'Set Windows 11 background app permission to "Never" (no UAC needed)')
-          : (es ? 'Desactivar inicio automático con Windows' : 'Disable automatic startup with Windows');
-      const disableBtn = (!isPinned && app.hasStartup)
-        ? `<button type="button" class="btn btn-ghost btn-xs btn-bgapp-disable-startup" title="${escapeHtml(disableBtnTitle)}">${escapeHtml(disableBtnText)}</button>`
-        : '';
-
-      const pinBtnHtml = isPinned
-        ? `<button type="button" class="btn btn-ghost btn-xs btn-bgapp-pin is-pinned" title="${escapeHtml(es ? 'Desanclar app' : 'Unpin app')}">
-             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-             <span>${es ? 'Quitar Pin' : 'Unpin'}</span>
-           </button>`
-        : `<button type="button" class="btn btn-ghost btn-xs btn-bgapp-pin" title="${escapeHtml(es ? 'Fijar app para protegerla y no cerrarla por accidente' : 'Pin app to protect it from accidental termination')}" aria-label="Pin">
-             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-2l-2-2V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v8l-2 2v2z"></path></svg>
-           </button>`;
-
-      const endBtnHtml = isPinned
-        ? ''
-        : `<button type="button" class="btn btn-ghost btn-xs btn-danger-ghost btn-bgapp-kill">${escapeHtml(endLabel)}</button>`;
-
-      tr.innerHTML = `
-        <td class="col-check">
-          <input type="checkbox" class="custom-checkbox bgapp-checkbox" ${isSel ? 'checked' : ''} ${isPinned ? 'disabled' : ''} aria-label="Select ${escapeHtml(app.name)}" />
-        </td>
-        <td class="col-name">
-          <div class="bgapps-name-cell">
-            <div class="package-icon-wrapper">${iconHtml}</div>
-            <div class="package-text-group">
-              <div class="package-name">${escapeHtml(app.name)}${startupBadge}</div>
-              <div class="package-id" title="${escapeHtml(app.exePath || '')}">${escapeHtml(app.company || (app.processNames || []).join(', '))}</div>
-            </div>
+      row.innerHTML = `
+        <div class="gpu-pref-left">
+          ${iconHtml}
+          <div class="gpu-pref-info">
+            <div class="gpu-pref-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+            <div class="gpu-pref-path" title="${escapeHtml(item.exePath)}">${escapeHtml(item.exePath)}</div>
           </div>
-        </td>
-        <td class="col-bgapps-procs">
-          <span class="bgapps-proc-count">${app.processCount || 1}</span>
-        </td>
-        <td class="col-bgapps-ram">
-          <span class="bgapps-ram-pill ${isHeavy ? 'is-heavy' : ''}">${escapeHtml(app.ramFormatted || '0 B')}</span>
-        </td>
-        <td class="col-bgapps-actions">
-          <div class="bgapps-action-row">
-            ${disableBtn}
-            ${endBtnHtml}
-            ${pinBtnHtml}
+        </div>
+        <div class="gpu-pref-controls">
+          <div class="gpu-pref-segmented" role="group">
+            <button type="button" class="gpu-pref-seg-btn ${item.mode === 'default' ? 'active' : ''}" data-mode="default">${escapeHtml(lblDef)}</button>
+            <button type="button" class="gpu-pref-seg-btn ${item.mode === 'high' ? 'active' : ''}" data-mode="high">${escapeHtml(lblHigh)}</button>
+            <button type="button" class="gpu-pref-seg-btn ${item.mode === 'power' ? 'active' : ''}" data-mode="power">${escapeHtml(lblPower)}</button>
           </div>
-        </td>
+          <button type="button" class="gpu-pref-del" title="${escapeHtml(es ? 'Eliminar preferencia' : 'Remove preference')}" aria-label="Remove">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
       `;
 
-      const chk = tr.querySelector('.bgapp-checkbox');
-      const toggleRow = (checked) => {
-        if (isPinned) return;
-        if (checked) selectedBgIds.add(app.id);
-        else selectedBgIds.delete(app.id);
-        tr.classList.toggle('selected', checked);
-        if (chk) chk.checked = checked;
-        syncBgAppsSelectionUI();
-      };
-
-      if (chk) {
-        chk.addEventListener('change', (e) => {
-          e.stopPropagation();
-          toggleRow(!!e.target.checked);
-        });
-      }
-
-      tr.addEventListener('click', (e) => {
-        if (isPinned || e.target.closest('button') || e.target.closest('input')) return;
-        toggleRow(!selectedBgIds.has(app.id));
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        selectedApp = { ...item };
+        renderSelectedPanel();
       });
 
-      const pinBtn = tr.querySelector('.btn-bgapp-pin');
-      if (pinBtn) {
-        pinBtn.addEventListener('click', () => {
-          if (pinnedBgIds.has(app.id)) {
-            pinnedBgIds.delete(app.id);
-            showToast(isEs() ? `${app.name} desanclada.` : `Unpinned ${app.name}.`, 'info');
-          } else {
-            pinnedBgIds.add(app.id);
-            selectedBgIds.delete(app.id);
-            showToast(isEs() ? `${app.name} fijada y protegida.` : `Pinned and protected ${app.name}.`, 'info');
+      row.querySelectorAll('.gpu-pref-seg-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const mode = btn.dataset.mode;
+          if (!mode || mode === item.mode) return;
+          if (selectedApp && selectedApp.exePath.toLowerCase() === item.exePath.toLowerCase()) {
+            selectedApp.mode = mode;
           }
-          savePinnedBgIds();
-          applyBgAppsFilter();
+          await applyModeForApp(item, mode);
         });
-      }
+      });
 
-      const killBtn = tr.querySelector('.btn-bgapp-kill');
-      if (killBtn) {
-        killBtn.addEventListener('click', () => killApps([app]));
-      }
-
-      const startupBtn = tr.querySelector('.btn-bgapp-disable-startup');
-      if (startupBtn) {
-        startupBtn.addEventListener('click', async () => {
-          try {
-            const res = await window.electronAPI.disableBackgroundAppStartup({
-              startupName: app.startupName,
-              startupScope: app.startupScope
-            });
-            if (res && res.success) {
-              app.hasStartup = false;
-              showToast(
-                isEs()
-                  ? (res.blockedMsixBg
-                      ? `Permiso en segundo plano de ${app.name} cambiado a "Nunca" en Windows.`
-                      : (res.stoppedService ? `${app.name} pasado a inicio Manual y detenido.` : `Inicio automático desactivado para ${app.name}.`))
-                  : (res.blockedMsixBg
-                      ? `Windows background permission for ${app.name} set to "Never".`
-                      : (res.stoppedService ? `${app.name} set to Manual startup and stopped.` : `Disabled auto-start for ${app.name}.`)),
-                'success'
-              );
-              if (res.stoppedService) {
-                await new Promise(r => setTimeout(r, 450));
-                await scanBgApps();
-              } else {
-                renderBgAppsTable();
-              }
-            } else {
-              showToast(res?.error || 'Failed to disable startup.', 'error');
+      const delBtn = row.querySelector('.gpu-pref-del');
+      if (delBtn) {
+        delBtn.addEventListener('click', async () => {
+          const res = await window.electronAPI.setGpuAppPreference({ exePath: item.exePath, mode: 'remove' });
+          if (res && res.success) {
+            gpuPrefItems = gpuPrefItems.filter(x => x.exePath !== item.exePath);
+            if (selectedApp && selectedApp.exePath.toLowerCase() === item.exePath.toLowerCase()) {
+              selectedApp = null;
+              renderSelectedPanel();
             }
-          } catch (err) {
-            showToast(err.message, 'error');
+            renderList();
+            showToast(isEs() ? `Preferencia eliminada para ${item.name}.` : `Removed GPU preference for ${item.name}.`, 'info');
           }
         });
       }
 
-      tbody.appendChild(tr);
+      listEl.appendChild(row);
     });
-
-    syncBgAppsSelectionUI();
   }
 
-  function applyBgAppsFilter() {
-    const input = document.getElementById('search-bgapps-input');
-    const q = (input?.value || '').trim().toLowerCase();
-    const byTab = allBgApps.filter(a => bgAppsTab === 'pinned' ? pinnedBgIds.has(a.id) : !pinnedBgIds.has(a.id));
-    if (!q) {
-      filteredBgApps = [...byTab];
-    } else {
-      filteredBgApps = byTab.filter(a =>
-        (a.name || '').toLowerCase().includes(q) ||
-        (a.company || '').toLowerCase().includes(q) ||
-        (a.exePath || '').toLowerCase().includes(q)
-      );
-    }
-    renderBgAppsTable();
-  }
-
-  async function scanBgApps() {
-    if (scanning) return;
-    scanning = true;
-
-    const stateLoading = document.getElementById('state-bgapps-loading');
-    const stateEmpty = document.getElementById('state-bgapps-empty');
-    const tableWrapper = document.getElementById('bgapps-table-wrapper');
-    const statTotal = document.getElementById('stat-bgapps-total');
-    const statRam = document.getElementById('stat-bgapps-ram');
-    const heroBadge = document.getElementById('bgapps-hero-ram-badge');
-
-    if (tableWrapper) tableWrapper.classList.add('hidden');
-    if (stateEmpty) stateEmpty.classList.add('hidden');
-    if (stateLoading) stateLoading.classList.remove('hidden');
-
+  async function loadPreferences() {
     try {
-      const res = await window.electronAPI.scanBackgroundApps();
-      if (stateLoading) stateLoading.classList.add('hidden');
-
+      const res = await window.electronAPI.listGpuAppPreferences();
       if (res && res.success) {
-        allBgApps = Array.isArray(res.items) ? res.items : [];
-        if (statTotal) statTotal.textContent = String(allBgApps.length);
-        if (statRam) statRam.textContent = res.totalRamFormatted || '0 B';
-        if (heroBadge) heroBadge.textContent = `${res.totalRamFormatted || '0 B'} RAM`;
-        applyBgAppsFilter();
-      } else {
-        allBgApps = [];
-        applyBgAppsFilter();
-        showToast(res?.error || 'Failed to scan background apps.', 'error');
+        gpuPrefItems = Array.isArray(res.items) ? res.items : [];
+        loadedOnce = true;
+        renderList();
       }
-    } catch (err) {
-      if (stateLoading) stateLoading.classList.add('hidden');
-      showToast(err.message, 'error');
-    } finally {
-      scanning = false;
-    }
+    } catch (_) {}
   }
 
-  async function killApps(apps) {
-    if (!Array.isArray(apps) || apps.length === 0) return;
-    const es = isEs();
+  async function loadPowerPlans() {
     try {
-      const res = await window.electronAPI.killBackgroundApps({ apps });
+      const res = await window.electronAPI.listPowerPlans();
       if (res && res.success) {
-        apps.forEach(a => selectedBgIds.delete(a.id));
-        const msg = apps.length === 1
-          ? (es ? `${apps[0].name} cerrada (~${res.freedRamFormatted} RAM liberados).` : `Closed ${apps[0].name} (~${res.freedRamFormatted} RAM freed).`)
-          : (es ? `${apps.length} apps cerradas (~${res.freedRamFormatted} RAM liberados).` : `Closed ${apps.length} background apps (~${res.freedRamFormatted} RAM freed).`);
-        showToast(msg, 'success');
-        await new Promise(r => setTimeout(r, 450));
-        await scanBgApps();
-      } else {
-        showToast(res?.error || (es ? 'No se pudieron cerrar los procesos.' : 'Could not terminate processes.'), 'error');
+        powerPlans = Array.isArray(res.plans) ? res.plans : [];
+        renderPowerPlans();
       }
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
+    } catch (_) {}
   }
-
-  window.__scanBackgroundApps = scanBgApps;
 
   function bind() {
-    const btnScan = document.getElementById('btn-scan-bgapps');
-    const btnRefreshTop = document.getElementById('btn-bgapps-refresh-topbar');
-    const btnKillSidebar = document.getElementById('btn-kill-selected-bgapps');
-    const btnKillTop = document.getElementById('btn-bgapps-kill-topbar');
-    const btnSelAll = document.getElementById('btn-bgapps-select-all');
-    const btnDeselAll = document.getElementById('btn-bgapps-deselect-all');
-    const chkAllHeader = document.getElementById('chk-all-bgapps-header');
-    const searchInput = document.getElementById('search-bgapps-input');
-    const tabActive = document.getElementById('tab-bgapps-active');
-    const tabPinned = document.getElementById('tab-bgapps-pinned');
+    applyTranslations();
+    const btnToggle = document.getElementById('btn-toggle-gpu-app-prefs');
+    const container = document.getElementById('gpu-app-prefs-container');
+    const btnAdd = document.getElementById('btn-gpu-prefs-add');
+    const btnClearSel = document.getElementById('btn-gpu-pref-clear-sel');
+    const btnPlanToggle = document.getElementById('btn-toggle-gpu-power-plan');
+    const planBody = document.getElementById('gpu-pref-plan-body');
 
-    if (tabActive) {
-      tabActive.addEventListener('click', () => {
-        bgAppsTab = 'active';
-        applyBgAppsFilter();
-      });
-    }
-    if (tabPinned) {
-      tabPinned.addEventListener('click', () => {
-        bgAppsTab = 'pinned';
-        applyBgAppsFilter();
+    if (btnToggle && container) {
+      btnToggle.addEventListener('click', () => {
+        const expanded = btnToggle.getAttribute('aria-expanded') === 'true';
+        btnToggle.setAttribute('aria-expanded', String(!expanded));
+        container.classList.toggle('hidden', expanded);
+        if (!expanded && !loadedOnce) {
+          loadPreferences();
+        }
       });
     }
 
-    if (btnScan) btnScan.addEventListener('click', scanBgApps);
-    if (btnRefreshTop) btnRefreshTop.addEventListener('click', scanBgApps);
+    if (btnAdd) {
+      btnAdd.addEventListener('click', async () => {
+        const pick = await window.electronAPI.pickGpuAppExe();
+        if (!pick || pick.canceled || !pick.exePath) return;
+        const existing = gpuPrefItems.find(x => x.exePath.toLowerCase() === pick.exePath.toLowerCase());
+        selectedApp = existing
+          ? { ...existing }
+          : { exePath: pick.exePath, name: pick.name || 'App', iconBase64: pick.iconBase64 || '', mode: '' };
+        renderSelectedPanel();
+      });
+    }
 
-    const handleKillSelected = () => {
-      const chosen = allBgApps.filter(a => selectedBgIds.has(a.id));
-      if (chosen.length === 0) return;
-      killApps(chosen);
-    };
-    if (btnKillSidebar) btnKillSidebar.addEventListener('click', handleKillSelected);
-    if (btnKillTop) btnKillTop.addEventListener('click', handleKillSelected);
+    if (btnClearSel) {
+      btnClearSel.addEventListener('click', () => {
+        selectedApp = null;
+        renderSelectedPanel();
+      });
+    }
 
-    if (btnSelAll) {
-      btnSelAll.addEventListener('click', () => {
-        filteredBgApps.forEach(a => {
-          if (!pinnedBgIds.has(a.id)) selectedBgIds.add(a.id);
-        });
-        renderBgAppsTable();
+    document.querySelectorAll('#gpu-pref-mode-buttons .gpu-pref-choice-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!selectedApp) return;
+        const mode = btn.dataset.mode;
+        await applyModeForApp(selectedApp, mode);
       });
-    }
-    if (btnDeselAll) {
-      btnDeselAll.addEventListener('click', () => {
-        selectedBgIds.clear();
-        renderBgAppsTable();
+    });
+
+    if (btnPlanToggle && planBody) {
+      btnPlanToggle.addEventListener('click', () => {
+        const expanded = btnPlanToggle.getAttribute('aria-expanded') === 'true';
+        btnPlanToggle.setAttribute('aria-expanded', String(!expanded));
+        planBody.classList.toggle('hidden', expanded);
+        if (!expanded && !powerPlans.length) {
+          loadPowerPlans();
+        }
       });
-    }
-    if (chkAllHeader) {
-      chkAllHeader.addEventListener('change', (e) => {
-        const checked = !!e.target.checked;
-        filteredBgApps.forEach(a => {
-          if (checked) selectedBgIds.add(a.id);
-          else selectedBgIds.delete(a.id);
-        });
-        renderBgAppsTable();
-      });
-    }
-    if (searchInput) {
-      searchInput.addEventListener('input', debounce(applyBgAppsFilter, 150));
     }
 
     window.addEventListener('languageChanged', () => {
-      if (allBgApps.length) renderBgAppsTable();
-      else syncBgAppsSelectionUI();
+      applyTranslations();
+      if (selectedApp) renderSelectedPanel();
+      if (loadedOnce) renderList();
     });
   }
 
@@ -9465,7 +9168,6 @@ function logActivityEvent(entry) {
         if (dropdown) dropdown.classList.add('hidden');
         try {
           const prefs = {
-            bgAppsPinnedIds: JSON.parse(localStorage.getItem('wingetix_bgapps_pinned_ids') || '[]'),
             updateRestorePoint: localStorage.getItem('wingetix_update_restore_point') === 'true',
             lang: window.i18n?.currentLang || 'en'
           };
@@ -9491,9 +9193,6 @@ function logActivityEvent(entry) {
           if (res?.canceled) return;
           if (res?.success) {
             const prefs = res.rendererPrefs || {};
-            if (Array.isArray(prefs.bgAppsPinnedIds)) {
-              localStorage.setItem('wingetix_bgapps_pinned_ids', JSON.stringify(prefs.bgAppsPinnedIds));
-            }
             if (typeof prefs.updateRestorePoint === 'boolean') {
               localStorage.setItem('wingetix_update_restore_point', prefs.updateRestorePoint ? 'true' : 'false');
               const chk = document.getElementById('chk-update-restore-point');
@@ -9519,6 +9218,540 @@ function logActivityEvent(entry) {
     }
 
     window.addEventListener('languageChanged', syncLabels);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();
+
+// ─── PC Optimizations Module (v1.3.2) ───────────────────────────────────────
+(function initPcOptimizationsModule() {
+  const isEs = () => !!(window.i18n && window.i18n.currentLang === 'es');
+
+  const TWEAKS_CATALOG = [
+    // Gaming & GPU
+    {
+      id: 'game_mode', cat: 'gaming', rec: true, admin: false,
+      en: { name: 'Windows Game Mode', desc: 'Prioritizes game processes and pauses background Windows Update restarts while playing.' },
+      es: { name: 'Modo de Juego de Windows', desc: 'Prioriza los procesos de juegos y pausa reinicios de Windows Update mientras juegas.' }
+    },
+    {
+      id: 'hags', cat: 'gaming', rec: true, admin: true,
+      en: { name: 'Hardware-Accelerated GPU Scheduling (HAGS)', desc: 'Lets your GPU manage its own video memory scheduling to reduce latency (requires reboot).' },
+      es: { name: 'Programación de GPU acelerada por hardware (HAGS)', desc: 'Permite a tu GPU gestionar su propia cola de memoria para reducir latencia (requiere reiniciar).' }
+    },
+    {
+      id: 'mmcss_games', cat: 'gaming', rec: true, admin: true,
+      en: { name: 'High Gaming Priority (MMCSS)', desc: 'Sets GPU Priority=8 and High CPU Scheduling Category for Windows multimedia game tasks.' },
+      es: { name: 'Prioridad Alta para Juegos (MMCSS)', desc: 'Asigna GPU Priority=8 y prioridad alta de CPU en las tareas multimedia de juegos.' }
+    },
+    {
+      id: 'ultimate_power', cat: 'gaming', rec: false, admin: true,
+      en: { name: 'Ultimate Performance Power Plan', desc: 'Unlocks and activates Windows hidden Ultimate Performance power scheme to avoid CPU sleep micro-stutters.' },
+      es: { name: 'Plan de Energía Máximo Rendimiento', desc: 'Activa el plan oculto Máximo Rendimiento de Windows para evitar micro-tirones de CPU.' }
+    },
+
+    // Privacy & Zero-Bloat
+    {
+      id: 'telemetry', cat: 'privacy', rec: true, admin: true,
+      en: { name: 'Disable Windows Telemetry (DiagTrack)', desc: 'Sets AllowTelemetry=0 and disables the Connected User Experiences & Telemetry service.' },
+      es: { name: 'Desactivar Telemetría de Windows (DiagTrack)', desc: 'Configura AllowTelemetry=0 y deshabilita el servicio de telemetría diagnóstica.' }
+    },
+    {
+      id: 'windows_ads', cat: 'privacy', rec: true, admin: false,
+      en: { name: 'Disable Start Menu & Lock Screen Ads', desc: 'Stops Windows from showing promoted app suggestions, tips, and lock-screen recommendations.' },
+      es: { name: 'Quitar Anuncios del Menú Inicio y Bloqueo', desc: 'Elimina sugerencias de apps promocionadas, consejos y publicidad en Inicio y pantalla de bloqueo.' }
+    },
+    {
+      id: 'activity_history', cat: 'privacy', rec: true, admin: true,
+      en: { name: 'Disable Advertising ID & Activity History', desc: 'Prevents cross-app ad tracking ID and stops publishing user activity history to Microsoft.' },
+      es: { name: 'Desactivar ID de Publicidad e Historial', desc: 'Desactiva el identificador de publicidad entre apps y el envío del historial de actividad.' }
+    },
+    {
+      id: 'bg_apps_global', cat: 'privacy', rec: false, admin: false,
+      en: { name: 'Disable Background UWP Apps', desc: 'Prevents Microsoft Store apps from running silently in the background when closed.' },
+      es: { name: 'Desactivar Apps en Segundo Plano (Store)', desc: 'Impide que las aplicaciones de Microsoft Store sigan ejecutándose ocultas al cerrarlas.' }
+    },
+
+    // System & Storage
+    {
+      id: 'hibernation', cat: 'system', rec: false, admin: true,
+      en: { name: 'Disable Hibernation (Free SSD Space)', desc: 'Removes hiberfil.sys to free several GBs of SSD storage (recommended on desktop PCs).' },
+      es: { name: 'Desactivar Hibernación (Liberar GB en SSD)', desc: 'Elimina hiberfil.sys para liberar varios GB de espacio en disco (ideal en PC de sobremesa).' }
+    },
+    {
+      id: 'mouse_accel', cat: 'system', rec: true, admin: false,
+      en: { name: 'Disable Mouse Acceleration (Raw 1:1)', desc: 'Turns off "Enhance pointer precision" in Windows for consistent 1:1 aim in FPS games.' },
+      es: { name: 'Desactivar Aceleración del Ratón (1:1)', desc: 'Desactiva "Mejorar la precisión del puntero" para tener puntería 1:1 real en juegos.' }
+    },
+    {
+      id: 'fast_startup', cat: 'system', rec: false, admin: true,
+      en: { name: 'Disable Windows Fast Startup', desc: 'Forces clean kernel shutdowns instead of hybrid sleep, preventing driver and update glitches.' },
+      es: { name: 'Desactivar Inicio Rápido (Fast Startup)', desc: 'Asegura apagados limpios del kernel evitando fallos de drivers y sesiones sucias.' }
+    },
+    {
+      id: 'ui_response', cat: 'system', rec: true, admin: false,
+      en: { name: 'Snappier Menus & Faster App Shutdown', desc: 'Reduces MenuShowDelay to 50ms and speeds up closing unresponsive apps.' },
+      es: { name: 'Menús Rápidos y Cierre Ágil de Apps', desc: 'Reduce el retardo de menús a 50ms y acelera el cierre de programas que no responden.' }
+    },
+
+    // Network & Services
+    {
+      id: 'network_throttling', cat: 'network', rec: true, admin: true,
+      en: { name: 'Disable Network Throttling', desc: 'Sets NetworkThrottlingIndex to unlimited so background audio/video never caps network throughput.' },
+      es: { name: 'Desactivar Limitación de Red (Throttling)', desc: 'Evita que Windows limite el ancho de banda de red mientras reproduces audio o vídeo.' }
+    },
+    {
+      id: 'nagle', cat: 'network', rec: false, admin: true,
+      en: { name: "Disable Nagle's Algorithm (TCPNoDelay)", desc: 'Sends small TCP game packets immediately without buffering to lower micro-latency.' },
+      es: { name: 'Desactivar Algoritmo de Nagle (TCPNoDelay)', desc: 'Envía paquetes pequeños al instante sin esperar búfer para reducir latencia en juegos.' }
+    },
+    {
+      id: 'safe_services', cat: 'network', rec: true, admin: true,
+      en: { name: 'Disable Safe Unnecessary Services', desc: 'Disables Fax, RetailDemo, and Downloaded Maps Manager (MapsBroker) without affecting Windows.' },
+      es: { name: 'Desactivar Servicios Innecesarios Seguros', desc: 'Deshabilita Fax, RetailDemo y Administrador de Mapas (MapsBroker) sin riesgo para el sistema.' }
+    },
+
+    // Windows Personalization
+    {
+      id: 'win11_context_menu', cat: 'personalization', rec: false, admin: false,
+      en: { name: 'Classic Full Context Menu (Windows 11)', desc: 'Shows the full right-click menu immediately without clicking "Show more options" (reopen Explorer to apply).' },
+      es: { name: 'Menú Contextual Clásico (Windows 11)', desc: 'Muestra todas las opciones al hacer clic derecho sin pulsar "Mostrar más opciones" (requiere reiniciar Explorador).' }
+    },
+    {
+      id: 'show_file_ext', cat: 'personalization', rec: true, admin: false,
+      en: { name: 'Show File Extensions in Explorer', desc: 'Displays real file extensions (.exe, .zip, .ps1) in File Explorer for clarity and security.' },
+      es: { name: 'Mostrar Extensiones de Archivo', desc: 'Muestra siempre las extensiones reales (.exe, .zip, .ps1) en el Explorador de Windows.' }
+    },
+    {
+      id: 'disable_bing_search', cat: 'personalization', rec: true, admin: false,
+      en: { name: 'Disable Bing Web Results in Start Search', desc: 'Makes Windows Start/Taskbar search faster and cleaner by searching only your local apps and files.' },
+      es: { name: 'Quitar Búsqueda Web de Bing en Inicio', desc: 'Acelera el buscador del menú Inicio mostrando solo tus apps y archivos locales sin resultados de Bing.' }
+    },
+    {
+      id: 'disable_transparency', cat: 'personalization', rec: false, admin: false,
+      en: { name: 'Disable Window Transparency Effects', desc: 'Turns off Acrylic/Mica blur on Taskbar & Start for crisper UI responsiveness and lower idle GPU usage.' },
+      es: { name: 'Desactivar Transparencias de Windows', desc: 'Quita los efectos de desenfoque Acrylic/Mica para ganar fluidez visual y reducir carga en GPU.' }
+    }
+  ];
+
+  let tweakStates = {};
+  let tweakIsAdmin = false;
+  let activeCat = 'all';
+  let searchQuery = '';
+  let loadedOnce = false;
+  let busyIds = new Set();
+
+  function applyTranslations() {
+    const es = isEs();
+    const setText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    setText('nav-tweaks-label', es ? 'Optimizaciones' : 'PC Optimizations');
+    setText('stat-tweaks-active-lbl', es ? 'Activas' : 'Optimized');
+    setText('stat-tweaks-total-lbl', es ? 'Disponibles' : 'Available');
+    setText('btn-tweaks-refresh-lbl', es ? 'Comprobar estado' : 'Check Status');
+    setText('btn-tweaks-apply-rec-lbl', es ? 'Aplicar recomendadas' : 'Apply Recommended');
+    setText('btn-tweaks-restore-all-lbl', es ? 'Restaurar valores' : 'Restore Defaults');
+    setText('btn-tweaks-create-restore-lbl', es ? 'Crear punto de restauración' : 'Create Restore Point');
+    setText('tweaks-cat-all', es ? 'Todas' : 'All');
+    setText('tweaks-cat-gaming', es ? 'Gaming y GPU' : 'Gaming & GPU');
+    setText('tweaks-cat-privacy', es ? 'Privacidad' : 'Privacy');
+    setText('tweaks-cat-system', es ? 'Sistema y Disco' : 'System & Storage');
+    setText('tweaks-cat-network', es ? 'Red y Servicios' : 'Network & Services');
+    setText('tweaks-cat-personalization', es ? 'Personalización' : 'Personalization');
+    setText('tweaks-banner-title', es ? 'Optimizaciones de Windows' : 'Windows PC Optimizations');
+    setText(
+      'tweaks-banner-desc',
+      es
+        ? 'Ajustes seguros y 100% reversibles para latencia en juegos, privacidad, disco y fluidez del sistema. Puedes revertir cualquiera en 1 clic.'
+        : 'Safe, reversible system tweaks for gaming latency, privacy, storage, and responsiveness. Every change can be reverted in 1 click.'
+    );
+
+    const searchInput = document.getElementById('search-tweaks-input');
+    if (searchInput) {
+      searchInput.placeholder = es ? 'Buscar optimizaciones... (Ctrl+F)' : 'Search optimizations... (Ctrl+F)';
+    }
+
+    const adminHint = document.getElementById('tweaks-admin-hint');
+    if (adminHint) {
+      if (!tweakIsAdmin && loadedOnce) {
+        adminHint.textContent = es
+          ? 'Modo usuario: algunos ajustes requieren Ejecutar como Administrador'
+          : 'Standard mode: some tweaks require Run as Admin';
+        adminHint.classList.remove('hidden');
+      } else {
+        adminHint.classList.add('hidden');
+      }
+    }
+  }
+
+  function renderTweaks() {
+    applyTranslations();
+    const container = document.getElementById('tweaks-list-container');
+    if (!container) return;
+
+    const es = isEs();
+    const activeCount = TWEAKS_CATALOG.filter(t => !!tweakStates[t.id]).length;
+    const activeEl = document.getElementById('stat-tweaks-active');
+    const totalEl = document.getElementById('stat-tweaks-total');
+    if (activeEl) activeEl.textContent = loadedOnce ? String(activeCount) : '—';
+    if (totalEl) totalEl.textContent = String(TWEAKS_CATALOG.length);
+
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = TWEAKS_CATALOG.filter(t => {
+      if (activeCat !== 'all' && t.cat !== activeCat) return false;
+      if (!q) return true;
+      const meta = es ? t.es : t.en;
+      return meta.name.toLowerCase().includes(q) || meta.desc.toLowerCase().includes(q);
+    });
+
+    if (!filtered.length) {
+      container.innerHTML = `<div class="gpu-prefs-empty">${escapeHtml(es ? 'No se encontraron optimizaciones con ese filtro.' : 'No optimizations match your search.')}</div>`;
+      return;
+    }
+
+    const catOrder = ['gaming', 'privacy', 'system', 'network', 'personalization'];
+    const catLabels = {
+      gaming: es ? 'Rendimiento y Gaming' : 'Gaming & Performance',
+      privacy: es ? 'Privacidad y Zero-Bloat' : 'Privacy & Zero-Bloat',
+      system: es ? 'Sistema y Almacenamiento' : 'System & Storage',
+      network: es ? 'Red y Servicios Seguros' : 'Network & Safe Services',
+      personalization: es ? 'Personalización de Windows' : 'Windows Personalization'
+    };
+
+    container.innerHTML = '';
+    catOrder.forEach(cat => {
+      const items = filtered.filter(t => t.cat === cat);
+      if (!items.length) return;
+
+      const group = document.createElement('div');
+      group.className = 'tweaks-group-block';
+      group.innerHTML = `<div class="tweaks-group-title">${escapeHtml(catLabels[cat])}</div>`;
+
+      const grid = document.createElement('div');
+      grid.className = 'tweaks-grid';
+
+      items.forEach(t => {
+        const meta = es ? t.es : t.en;
+        const isOn = !!tweakStates[t.id];
+        const isBusy = busyIds.has(t.id);
+
+        const card = document.createElement('div');
+        card.className = `tweak-card ${isOn ? 'active' : ''}`;
+        card.innerHTML = `
+          <div class="tweak-card-info">
+            <div class="tweak-card-top">
+              <span class="tweak-card-name">${escapeHtml(meta.name)}</span>
+              ${t.rec ? `<span class="tweak-tag rec">${escapeHtml(es ? 'Recomendada' : 'Recommended')}</span>` : ''}
+              ${t.admin ? `<span class="tweak-tag admin">Admin</span>` : ''}
+            </div>
+            <div class="tweak-card-desc">${escapeHtml(meta.desc)}</div>
+          </div>
+          <div class="tweak-card-actions">
+            <button type="button" class="tweak-toggle-btn ${isOn ? 'on' : ''}" ${isBusy ? 'disabled' : ''}>
+              ${escapeHtml(isBusy ? (es ? 'Aplicando...' : 'Applying...') : (isOn ? (es ? 'Activada' : 'Optimized') : (es ? 'Aplicar' : 'Optimize')))}
+            </button>
+          </div>
+        `;
+
+        const btn = card.querySelector('.tweak-toggle-btn');
+        if (btn) {
+          btn.addEventListener('click', () => handleApplyTweaks([t.id], !isOn));
+        }
+        grid.appendChild(card);
+      });
+
+      group.appendChild(grid);
+      container.appendChild(group);
+    });
+  }
+
+  async function handleApplyTweaks(ids, enable) {
+    const es = isEs();
+    ids.forEach(id => busyIds.add(id));
+    renderTweaks();
+    try {
+      const res = await window.electronAPI.applyPcTweak({ ids, enable });
+      if (res && res.needsElevation) {
+        showToast(
+          es
+            ? 'Este ajuste requiere permisos de Administrador. Pulsa "Run as Admin" arriba.'
+            : 'This optimization requires Administrator privileges. Click "Run as Admin" in the titlebar.',
+          'warning'
+        );
+        const btnAdmin = document.getElementById('btn-titlebar-admin');
+        if (btnAdmin) btnAdmin.classList.add('pulse');
+        return;
+      }
+      if (res && res.success) {
+        if (res.states) tweakStates = res.states;
+        try {
+          const saved = JSON.parse(localStorage.getItem('wingetix_applied_tweaks') || '[]');
+          const set = new Set(Array.isArray(saved) ? saved : []);
+          if (enable) ids.forEach(id => set.add(id));
+          else ids.forEach(id => set.delete(id));
+          localStorage.setItem('wingetix_applied_tweaks', JSON.stringify([...set]));
+        } catch (_) {}
+        showToast(
+          es
+            ? (enable ? 'Optimización aplicada correctamente.' : 'Valor original de Windows restaurado.')
+            : (enable ? 'Optimization applied successfully.' : 'Windows default restored.'),
+          'success'
+        );
+      } else {
+        showToast(res?.error || 'Failed to apply optimization.', 'error');
+      }
+    } catch (err) {
+      showToast(err.message || 'Error applying optimization.', 'error');
+    } finally {
+      ids.forEach(id => busyIds.delete(id));
+      renderTweaks();
+    }
+  }
+
+  async function loadTweaks() {
+    try {
+      const res = await window.electronAPI.scanPcTweaks();
+      if (res && res.success) {
+        tweakStates = res.states || {};
+        tweakIsAdmin = !!res.isAdmin;
+        loadedOnce = true;
+        renderTweaks();
+      }
+    } catch (_) {}
+  }
+
+  window.__loadPcTweaks = () => {
+    if (!loadedOnce) loadTweaks();
+    else renderTweaks();
+  };
+
+  function bind() {
+    applyTranslations();
+    const searchInput = document.getElementById('search-tweaks-input');
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        searchQuery = searchInput.value || '';
+        renderTweaks();
+      });
+    }
+
+    document.querySelectorAll('#tweaks-filter-pills .tweaks-filter-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        activeCat = pill.dataset.cat || 'all';
+        document.querySelectorAll('#tweaks-filter-pills .tweaks-filter-pill').forEach(p => {
+          p.classList.toggle('active', p === pill);
+        });
+        renderTweaks();
+      });
+    });
+
+    const btnRefresh = document.getElementById('btn-tweaks-refresh');
+    if (btnRefresh) btnRefresh.addEventListener('click', loadTweaks);
+
+    const btnApplyRec = document.getElementById('btn-tweaks-apply-rec');
+    if (btnApplyRec) {
+      btnApplyRec.addEventListener('click', () => {
+        const recIds = TWEAKS_CATALOG.filter(t => t.rec && !tweakStates[t.id]).map(t => t.id);
+        if (!recIds.length) {
+          showToast(isEs() ? 'Todas las optimizaciones recomendadas ya están activas.' : 'All recommended optimizations are already active.', 'info');
+          return;
+        }
+        handleApplyTweaks(recIds, true);
+      });
+    }
+
+    const btnRestoreAll = document.getElementById('btn-tweaks-restore-all');
+    if (btnRestoreAll) {
+      btnRestoreAll.addEventListener('click', () => {
+        let appliedByWingetix = [];
+        try {
+          const saved = JSON.parse(localStorage.getItem('wingetix_applied_tweaks') || '[]');
+          if (Array.isArray(saved)) appliedByWingetix = saved;
+        } catch (_) {}
+        const toRestore = TWEAKS_CATALOG
+          .filter(t => !!tweakStates[t.id] && appliedByWingetix.includes(t.id))
+          .map(t => t.id);
+        if (!toRestore.length) {
+          showToast(
+            isEs()
+              ? 'No hay cambios aplicados desde Wingetix que restaurar. Tus optimizaciones propias no se tocan.'
+              : 'No Wingetix-applied tweaks to restore. Your own pre-existing optimizations are left untouched.',
+            'info'
+          );
+          return;
+        }
+        handleApplyTweaks(toRestore, false);
+      });
+    }
+
+    const btnCreateRestore = document.getElementById('btn-tweaks-create-restore');
+    if (btnCreateRestore) {
+      btnCreateRestore.addEventListener('click', async () => {
+        const es = isEs();
+        const lbl = document.getElementById('btn-tweaks-create-restore-lbl');
+        btnCreateRestore.disabled = true;
+        if (lbl) lbl.textContent = es ? 'Creando punto...' : 'Creating...';
+        try {
+          const res = await window.electronAPI.createRestorePoint('Wingetix PC Optimizations Backup');
+          if (res && res.success) {
+            showToast(
+              es ? 'Punto de restauración creado correctamente.' : 'System restore point created successfully.',
+              'success'
+            );
+            restoreDataLoaded = false;
+          } else if (res && res.needsElevation) {
+            showToast(
+              es
+                ? 'Crear un punto de restauración requiere permisos de Administrador (pulsa "Run as Admin" arriba).'
+                : 'Creating a restore point requires Administrator privileges (click "Run as Admin" above).',
+              'warning'
+            );
+          } else {
+            showToast(res?.error || (es ? 'No se pudo crear el punto de restauración.' : 'Could not create restore point.'), 'error');
+          }
+        } catch (err) {
+          showToast(err.message || 'Error creating restore point.', 'error');
+        } finally {
+          btnCreateRestore.disabled = false;
+          if (lbl) lbl.textContent = isEs() ? 'Crear punto de restauración' : 'Create Restore Point';
+        }
+      });
+    }
+
+    window.addEventListener('languageChanged', () => {
+      if (loadedOnce) renderTweaks();
+      else applyTranslations();
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();
+
+// ─── Repair WinGet & Export Installed Apps to Pack (v1.3.2) ──────────────────
+(function initUtilityActionsModule() {
+  const isEs = () => !!(window.i18n && window.i18n.currentLang === 'es');
+
+  function syncUtilityLabels() {
+    const es = isEs();
+    const repairLbl = document.getElementById('btn-cleaner-repair-winget-lbl');
+    if (repairLbl && !repairLbl.dataset.busy) {
+      repairLbl.textContent = es ? 'Reparar WinGet' : 'Repair WinGet';
+    }
+    const exportBtn = document.getElementById('btn-bundles-export-installed');
+    const exportLbl = document.getElementById('btn-bundles-export-installed-lbl');
+    if (exportLbl && !exportLbl.dataset.busy) {
+      exportLbl.textContent = es ? 'Exportar Backup WinGet' : 'Export WinGet Backup';
+    }
+    if (exportBtn) {
+      exportBtn.title = es
+        ? 'Exporta tus apps compatibles con WinGet para reinstalarlas en 1 clic tras formatear (excluye juegos de Steam o apps sin fuente WinGet).'
+        : 'Exports all WinGet-compatible installed apps so you can reinstall them in 1 click after formatting (excludes Steam games or non-WinGet apps).';
+    }
+  }
+
+  function bind() {
+    syncUtilityLabels();
+
+    const btnRepair = document.getElementById('btn-cleaner-repair-winget');
+    if (btnRepair) {
+      btnRepair.addEventListener('click', async () => {
+        const es = isEs();
+        const lbl = document.getElementById('btn-cleaner-repair-winget-lbl');
+        btnRepair.disabled = true;
+        if (lbl) {
+          lbl.dataset.busy = '1';
+          lbl.textContent = es ? 'Reparando...' : 'Repairing...';
+        }
+        try {
+          const res = await window.electronAPI.repairWinGet();
+          if (res && res.success) {
+            showToast(
+              es ? 'WinGet reparado y fuentes actualizadas correctamente.' : 'WinGet sources reset and updated successfully.',
+              'success'
+            );
+          } else if (res && res.needsElevation) {
+            showToast(
+              es ? 'Reparar WinGet requiere permisos de Administrador ("Run as Admin").' : 'Repairing WinGet requires Administrator privileges ("Run as Admin").',
+              'warning'
+            );
+          } else {
+            showToast(res?.error || (es ? 'No se pudo reparar WinGet.' : 'Could not repair WinGet.'), 'error');
+          }
+        } catch (err) {
+          showToast(err.message || 'Error repairing WinGet.', 'error');
+        } finally {
+          btnRepair.disabled = false;
+          if (lbl) {
+            delete lbl.dataset.busy;
+            lbl.textContent = isEs() ? 'Reparar WinGet' : 'Repair WinGet';
+          }
+        }
+      });
+    }
+
+    const btnExportPack = document.getElementById('btn-bundles-export-installed');
+    if (btnExportPack) {
+      btnExportPack.addEventListener('click', async () => {
+        const es = isEs();
+        const lbl = document.getElementById('btn-bundles-export-installed-lbl');
+        btnExportPack.disabled = true;
+        if (lbl) {
+          lbl.dataset.busy = '1';
+          lbl.textContent = es ? 'Exportando...' : 'Exporting...';
+        }
+        try {
+          const res = await window.electronAPI.exportInstalledToPack();
+          if (res && res.success && Array.isArray(res.packages) && res.packages.length > 0) {
+            exportedWingetIds = new Set(res.packages.map(p => String(p.id || '').trim().toLowerCase()).filter(Boolean));
+            const packName = es ? 'Copia de mi PC' : 'My PC Apps Backup';
+            const mapped = res.packages.map(p => {
+              const idParts = String(p.id || '').split('.');
+              const fallbackName = p.name || (idParts.length > 1 ? idParts.slice(1).join(' ') : p.id);
+              const match = typeof findInstalledApp === 'function' ? findInstalledApp({ id: p.id, name: fallbackName }) : null;
+              return {
+                id: p.id,
+                name: p.name || match?.name || fallbackName,
+                publisher: match?.publisher || (idParts.length > 1 ? idParts[0] : 'Microsoft Store'),
+                source: p.source || 'winget',
+                iconBase64: match?.iconBase64 || ''
+              };
+            });
+            currentBundlePack = {
+              name: packName,
+              packages: mapped
+            };
+            const nameInput = document.getElementById('bundle-pack-name');
+            if (nameInput) nameInput.value = packName;
+            if (typeof renderBundlesTable === 'function') renderBundlesTable();
+            showToast(
+              es
+                ? `${mapped.length} apps compatibles con WinGet exportadas (las de fuera de WinGet, como Steam, se omiten).`
+                : `Exported ${mapped.length} WinGet-compatible apps (non-WinGet apps like Steam are excluded).`,
+              'success'
+            );
+            if (typeof handleBundlesSavePack === 'function') {
+              await handleBundlesSavePack();
+            }
+          } else {
+            showToast(res?.error || (es ? 'No se encontraron apps exportables con WinGet.' : 'No exportable WinGet packages found.'), 'warning');
+          }
+        } catch (err) {
+          showToast(err.message || 'Error exporting installed apps.', 'error');
+        } finally {
+          btnExportPack.disabled = false;
+          if (lbl) {
+            delete lbl.dataset.busy;
+            lbl.textContent = isEs() ? 'Exportar Backup WinGet' : 'Export WinGet Backup';
+          }
+        }
+      });
+    }
+
+    window.addEventListener('languageChanged', syncUtilityLabels);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);

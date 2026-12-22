@@ -131,14 +131,24 @@ const api = {
   addActivityLog: (entry) => ipcRenderer.invoke('activity:add', entry),
   clearActivityHistory: () => ipcRenderer.invoke('activity:clear'),
 
-  // Background User Apps Detector & Terminator (v1.3.1)
-  scanBackgroundApps: () => ipcRenderer.invoke('bgapps:scan'),
-  killBackgroundApps: (payload) => ipcRenderer.invoke('bgapps:kill', payload),
-  disableBackgroundAppStartup: (payload) => ipcRenderer.invoke('bgapps:disable-startup', payload),
-
   // Wingetix Complete Profile Backup & Restore (v1.3.1)
   exportWingetixProfile: (rendererPrefs) => ipcRenderer.invoke('profile:export', rendererPrefs),
   importWingetixProfile: () => ipcRenderer.invoke('profile:import'),
+
+  // Per-App DirectX GPU Preferences (v1.3.2)
+  listGpuAppPreferences: () => ipcRenderer.invoke('gpu:list-app-preferences'),
+  setGpuAppPreference: (payload) => ipcRenderer.invoke('gpu:set-app-preference', payload),
+  pickGpuAppExe: () => ipcRenderer.invoke('gpu:pick-exe'),
+  listPowerPlans: () => ipcRenderer.invoke('gpu:list-power-plans'),
+  setPowerPlan: (guid) => ipcRenderer.invoke('gpu:set-power-plan', guid),
+
+  // PC Optimizations / Windows Tweaks (v1.3.2)
+  scanPcTweaks: () => ipcRenderer.invoke('tweaks:scan'),
+  applyPcTweak: (payload) => ipcRenderer.invoke('tweaks:apply', payload),
+
+  // Repair WinGet & Export Installed to Pack (v1.3.2)
+  repairWinGet: () => ipcRenderer.invoke('winget:repair'),
+  exportInstalledToPack: () => ipcRenderer.invoke('bundles:export-installed'),
 
   // Visual Glassmorphism Installer APIs
   installerGetInfo: () => ipcRenderer.invoke('installer:get-info'),

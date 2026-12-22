@@ -5168,6 +5168,33 @@ if (-not $nvAppInstalled) {
 if (-not $gfeInstalled) {
     if (Test-Path "C:\\Program Files\\NVIDIA Corporation\\NVIDIA GeForce Experience\\NVIDIA GeForce Experience.exe") { $gfeInstalled = $true }
 }
+$nvcleanPath = ""
+$nvpiPath = ""
+if (-not $nvcleanInstalled) {
+    foreach ($cand in @(
+        "C:\\Program Files\\NVCleanstall\\NVCleanstall.exe",
+        "C:\\Program Files (x86)\\NVCleanstall\\NVCleanstall.exe",
+        "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Links\\NVCleanstall.exe"
+    )) {
+        if (Test-Path $cand) { $nvcleanInstalled = $true; $nvcleanPath = $cand; break }
+    }
+    if (-not $nvcleanInstalled) {
+        $wgFound = Get-ChildItem "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Packages" -Filter "*NVCleanstall*.exe" -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($wgFound) { $nvcleanInstalled = $true; $nvcleanPath = $wgFound.FullName }
+    }
+}
+if (-not $nvpiInstalled) {
+    foreach ($cand in @(
+        "C:\\Program Files\\nvidiaProfileInspector\\nvidiaProfileInspector.exe",
+        "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Links\\nvidiaProfileInspector.exe"
+    )) {
+        if (Test-Path $cand) { $nvpiInstalled = $true; $nvpiPath = $cand; break }
+    }
+    if (-not $nvpiInstalled) {
+        $wgFound2 = Get-ChildItem "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Packages" -Filter "*nvidiaProfileInspector*.exe" -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($wgFound2) { $nvpiInstalled = $true; $nvpiPath = $wgFound2.FullName }
+    }
+}
 
 $result = [PSCustomObject]@{
     GPUs = $gpus
@@ -5181,7 +5208,9 @@ $result = [PSCustomObject]@{
         NvidiaAppAppId = $nvAppAppId
         GeForceExperience = $gfeInstalled
         NVCleanstall = $nvcleanInstalled
+        NVCleanstallPath = $nvcleanPath
         ProfileInspector = $nvpiInstalled
+        ProfileInspectorPath = $nvpiPath
         AmdRadeonSoftware = $amdInstalled
         IntelArcControl = $intelInstalled
     }
@@ -6793,12 +6822,31 @@ ipcMain.handle('app:install-update', async () => {
     const verifiedPath = lastVerifiedUpdateAsset.filePath;
     lastVerifiedUpdateAsset = null;
 
-    // Launch installer detached so it continues after app exits
-    const child = spawn(verifiedPath, [], {
-      detached: true,
-      stdio: 'ignore'
-    });
-    child.unref();
+    if (!isPortableMode) {
+      // Installed mode: run Inno Setup silently in-place (skips wizard) and relaunch Wingetix automatically
+      const safeInstaller = verifiedPath.replace(/'/g, "''");
+      const safeExe = process.execPath.replace(/'/g, "''");
+      const psUpdateCmd = `
+        Start-Sleep -Milliseconds 700
+        $p = Start-Process -FilePath '${safeInstaller}' -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS','/SP-' -PassThru -Wait
+        if (Test-Path '${safeExe}') {
+          Start-Process -FilePath '${safeExe}'
+        }
+      `;
+      const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psUpdateCmd], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true
+      });
+      child.unref();
+    } else {
+      // Portable mode: launch installer normally so user can choose install path if desired
+      const child = spawn(verifiedPath, [], {
+        detached: true,
+        stdio: 'ignore'
+      });
+      child.unref();
+    }
 
     // Close current app smoothly after a short pause
     setTimeout(() => {
@@ -7254,291 +7302,96 @@ function filterLoopingUpgrades(packages) {
   });
 }
 
-// ─── Background User Apps Detector & Terminator (v1.3.1) ──────────────────────
-ipcMain.handle('bgapps:scan', async () => {
+// ─── Per-App Windows DirectX GPU Preferences (HKCU\...\UserGpuPreferences) ───
+ipcMain.handle('gpu:list-app-preferences', async () => {
   return new Promise((resolve) => {
-    try {
-      const scriptPath = getScriptPath('scan-background-apps.ps1');
-      if (!fs.existsSync(scriptPath)) {
-        return resolve({ success: false, error: 'Scanner script missing', items: [] });
-      }
-      const proc = spawn('powershell.exe', [
-        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-        '-File', scriptPath
-      ], { windowsHide: true });
-
-      let out = '';
-      let errOut = '';
-      proc.stdout.on('data', d => { out += d.toString('utf8'); });
-      proc.stderr.on('data', d => { errOut += d.toString('utf8'); });
-
-      proc.on('close', () => {
-        try {
-          const trimmed = out.trim();
-          const jsonStart = trimmed.indexOf('[');
-          const jsonStr = jsonStart >= 0 ? trimmed.slice(jsonStart) : '[]';
-          const parsed = JSON.parse(jsonStr);
-          const items = Array.isArray(parsed) ? parsed : [];
-          let totalRamBytes = 0;
-          const enriched = items.map(it => {
-            const ram = Number(it.ramBytes || 0);
-            totalRamBytes += ram;
-            return {
-              ...it,
-              ramBytes: ram,
-              ramFormatted: formatCleanerBytes(ram)
-            };
-          });
-          resolve({
-            success: true,
-            items: enriched,
-            totalRamBytes,
-            totalRamFormatted: formatCleanerBytes(totalRamBytes)
-          });
-        } catch (parseErr) {
-          resolve({ success: false, error: parseErr.message || errOut || 'Parse error', items: [] });
+    const psScript = `
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      $ErrorActionPreference = 'SilentlyContinue'
+      Add-Type -AssemblyName System.Drawing
+      $regPath = 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences'
+      $items = @()
+      if (Test-Path $regPath) {
+        $props = Get-ItemProperty -Path $regPath
+        foreach ($p in $props.PSObject.Properties) {
+          if ($p.Name -in @('PSPath','PSParentPath','PSChildName','PSDrive','PSProvider','DirectXUserGlobalSettings')) { continue }
+          $exePath = [string]$p.Name
+          if (-not $exePath -or ($exePath -notmatch '(?i)\\.exe$')) { continue }
+          $val = [string]$p.Value
+          if ($val -notmatch 'GpuPreference=') { continue }
+          $mode = 'default'
+          if ($val -match 'GpuPreference=2') { $mode = 'high' }
+          elseif ($val -match 'GpuPreference=1') { $mode = 'power' }
+          elseif ($val -match 'GpuPreference=0') { $mode = 'default' }
+          $appName = [System.IO.Path]::GetFileNameWithoutExtension($exePath)
+          $exists = Test-Path $exePath
+          $iconB64 = ''
+          if ($exists) {
+            try {
+              $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exePath)
+              if ($vi.ProductName -and $vi.ProductName.Trim().Length -ge 2) { $appName = $vi.ProductName.Trim() }
+              elseif ($vi.FileDescription -and $vi.FileDescription.Trim().Length -ge 2) { $appName = $vi.FileDescription.Trim() }
+              $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($exePath)
+              if ($ico) {
+                $bmp = $ico.ToBitmap()
+                $ms = New-Object System.IO.MemoryStream
+                $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+                $iconB64 = 'data:image/png;base64,' + [Convert]::ToBase64String($ms.ToArray())
+                $ms.Dispose(); $bmp.Dispose(); $ico.Dispose()
+              }
+            } catch {}
+          }
+          $items += [PSCustomObject]@{
+            exePath = $exePath
+            name = $appName
+            mode = $mode
+            exists = $exists
+            iconBase64 = $iconB64
+          }
         }
-      });
-
-      proc.on('error', err => {
+      }
+      if ($items.Count -eq 0) { Write-Output '[]' }
+      else { ConvertTo-Json -InputObject @($items) -Depth 3 -Compress }
+    `;
+    const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { windowsHide: true });
+    let out = '';
+    proc.stdout.on('data', d => { out += d.toString('utf8'); });
+    proc.on('close', () => {
+      try {
+        const trimmed = out.trim();
+        const idx = trimmed.indexOf('[');
+        const parsed = JSON.parse(idx >= 0 ? trimmed.slice(idx) : '[]');
+        resolve({ success: true, items: Array.isArray(parsed) ? parsed : [] });
+      } catch (err) {
         resolve({ success: false, error: err.message, items: [] });
-      });
-    } catch (err) {
-      resolve({ success: false, error: err.message, items: [] });
-    }
+      }
+    });
+    proc.on('error', err => resolve({ success: false, error: err.message, items: [] }));
   });
 });
 
-ipcMain.handle('bgapps:kill', async (_event, payload) => {
+ipcMain.handle('gpu:set-app-preference', async (_event, payload) => {
   try {
-    const apps = Array.isArray(payload?.apps) ? payload.apps : [];
-    if (apps.length === 0) return { success: false, error: 'No apps specified' };
+    const exePath = String(payload?.exePath || '').trim();
+    const mode = String(payload?.mode || 'default').trim();
+    if (!exePath) return { success: false, error: 'Missing executable path' };
 
-    const allPids = [];
-    const allServices = [];
-    let estimatedRamBytes = 0;
-    const names = [];
-    for (const a of apps) {
-      if (a.name) names.push(a.name);
-      estimatedRamBytes += Number(a.ramBytes || 0);
-      if (Array.isArray(a.pids)) {
-        for (const p of a.pids) {
-          const n = parseInt(p, 10);
-          if (!Number.isNaN(n) && n > 4) allPids.push(n);
-        }
-      }
-      if (Array.isArray(a.serviceNames)) {
-        for (const s of a.serviceNames) {
-          if (s && typeof s === 'string') allServices.push(s.trim());
-        }
-      }
-    }
-    const uniquePids = [...new Set(allPids)];
-    const uniqueServices = [...new Set(allServices)];
-    if (uniquePids.length === 0 && uniqueServices.length === 0) return { success: false, error: 'No valid PIDs' };
-
-    const pidListStr = uniquePids.join(',');
-    const svcListStr = uniqueServices.map(s => `'${s.replace(/'/g, "''")}'`).join(',');
-    const psCmd = `
-      $killed = 0; $failed = 0;
-      foreach ($svcName in @(${svcListStr})) {
-        if (-not $svcName) { continue }
-        try {
-          Stop-Service -Name $svcName -Force -ErrorAction Stop
-          $killed++
-        } catch { $failed++ }
-      }
-      foreach ($pidVal in @(${pidListStr})) {
-        try {
-          $p = Get-Process -Id $pidVal -ErrorAction SilentlyContinue
-          if (-not $p) { $killed++; continue }
-          & taskkill.exe /PID $pidVal /F /T *> $null
-          if ($LASTEXITCODE -eq 0) { $killed++ }
-          else {
-            Stop-Process -Id $pidVal -Force -ErrorAction Stop
-            $killed++
-          }
-        } catch { $failed++ }
-      }
-      @{ killed = $killed; failed = $failed } | ConvertTo-Json -Compress
-    `;
-
-    // If any target is a Windows service (e.g. Claude CoworkVMService) and we aren't elevated, run elevated once
-    let res;
-    if (uniqueServices.length > 0 && !detectAdminPrivileges()) {
-      const elevScript = `
-        $ErrorActionPreference = 'SilentlyContinue'
-        $killed = 0; $failed = 0;
-        foreach ($svcName in @(${svcListStr})) {
-          if (-not $svcName) { continue }
-          try {
-            Stop-Service -Name $svcName -Force -ErrorAction Stop
-            $killed++
-          } catch { $failed++ }
-        }
-        foreach ($pidVal in @(${pidListStr})) {
-          try {
-            $p = Get-Process -Id $pidVal -ErrorAction SilentlyContinue
-            if (-not $p) { $killed++; continue }
-            & taskkill.exe /PID $pidVal /F /T *> $null
-            if ($LASTEXITCODE -eq 0) { $killed++ }
-            else {
-              Stop-Process -Id $pidVal -Force -ErrorAction Stop
-              $killed++
-            }
-          } catch { $failed++ }
-        }
-        $json = @{ success = $true; killed = $killed; failed = $failed } | ConvertTo-Json -Compress
-        [System.IO.File]::WriteAllText('__OUT_JSON__', $json, [System.Text.Encoding]::UTF8)
-      `;
-      res = await runElevatedPsScript(elevScript);
-    } else {
-      res = await new Promise((resolve) => {
-        const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd], { windowsHide: true });
-        let out = '';
-        proc.stdout.on('data', d => { out += d.toString('utf8'); });
-        proc.on('close', () => {
-          try {
-            const parsed = JSON.parse(out.trim());
-            resolve({ success: true, killed: parsed.killed || 0, failed: parsed.failed || 0 });
-          } catch (_) {
-            resolve({ success: true, killed: uniquePids.length, failed: 0 });
-          }
-        });
-        proc.on('error', err => resolve({ success: false, error: err.message }));
-      });
-    }
-
-    if (res.success) {
-      appendActivityLog({
-        action: 'cleaner',
-        target: apps.length === 1 ? `Closed ${names[0]} (background)` : `Closed ${apps.length} background apps`,
-        details: `Freed ~${formatCleanerBytes(estimatedRamBytes)} RAM (${names.join(', ')})`,
-        status: 'success'
-      });
-    }
-
-    return {
-      ...res,
-      freedRamFormatted: formatCleanerBytes(estimatedRamBytes),
-      appsCount: apps.length
-    };
-  } catch (err) {
-    return { success: false, error: err.message };
-  }
-});
-
-ipcMain.handle('bgapps:disable-startup', async (_event, payload) => {
-  try {
-    const name = String(payload?.startupName || '').trim();
-    const scope = String(payload?.startupScope || '').trim();
-    if (!name || !scope) return { success: false, error: 'Missing startup entry metadata' };
-
-    const safeName = name.replace(/'/g, "''");
-    if (scope === 'msix_background') {
-      const regCmd = `
-        $ErrorActionPreference = 'Stop'
-        $p = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications\\${safeName}'
-        if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
-        Set-ItemProperty -Path $p -Name 'Disabled' -Value 1 -Type DWord -Force
-        Set-ItemProperty -Path $p -Name 'DisabledByUser' -Value 1 -Type DWord -Force
+    const safeExe = exePath.replace(/'/g, "''");
+    let psCmd = '';
+    if (mode === 'remove') {
+      psCmd = `
+        $p = 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences'
+        if (Test-Path $p) { Remove-ItemProperty -Path $p -Name '${safeExe}' -ErrorAction SilentlyContinue }
         Write-Output 'OK'
       `;
-      return await new Promise((resolve) => {
-        const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', regCmd], { windowsHide: true });
-        let out = '';
-        let errOut = '';
-        proc.stdout.on('data', d => { out += d.toString('utf8'); });
-        proc.stderr.on('data', d => { errOut += d.toString('utf8'); });
-        proc.on('close', code => {
-          if (code === 0 && out.includes('OK')) {
-            appendActivityLog({
-              action: 'cleaner',
-              target: `Blocked background permission: ${name}`,
-              details: 'Windows 11 Background App Permission set to Never',
-              status: 'success'
-            });
-            resolve({ success: true, blockedMsixBg: true });
-          } else {
-            resolve({ success: false, error: errOut.trim() || 'Could not update Windows background permission' });
-          }
-        });
-        proc.on('error', err => resolve({ success: false, error: err.message }));
-      });
-    }
-
-    if (scope === 'windows_service_auto') {
-      const svcList = name.split(',').map(s => s.trim()).filter(Boolean);
-      const svcArr = svcList.map(s => `'${s.replace(/'/g, "''")}'`).join(',');
-      const svcCmd = `
-        $ErrorActionPreference = 'Stop'
-        try {
-          foreach ($s in @(${svcArr})) {
-            Set-Service -Name $s -StartupType Manual -ErrorAction Stop
-            Stop-Service -Name $s -Force -ErrorAction SilentlyContinue
-          }
-          Write-Output 'OK'
-        } catch {
-          Write-Error $_.Exception.Message
-          exit 1
-        }
-      `;
-      if (!detectAdminPrivileges()) {
-        const elevSvcCmd = `
-          $ErrorActionPreference = 'Stop'
-          try {
-            foreach ($s in @(${svcArr})) {
-              Set-Service -Name $s -StartupType Manual -ErrorAction Stop
-              Stop-Service -Name $s -Force -ErrorAction SilentlyContinue
-            }
-            $json = @{ success = $true } | ConvertTo-Json -Compress
-          } catch {
-            $json = @{ success = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress
-          }
-          [System.IO.File]::WriteAllText('__OUT_JSON__', $json, [System.Text.Encoding]::UTF8)
-        `;
-        const elevRes = await runElevatedPsScript(elevSvcCmd);
-        if (elevRes && elevRes.success) {
-          appendActivityLog({
-            action: 'cleaner',
-            target: `Set service to Manual: ${svcList.join(', ')}`,
-            details: 'Will no longer auto-start with Windows',
-            status: 'success'
-          });
-          return { success: true, stoppedService: true };
-        }
-        return { success: false, error: elevRes?.error || 'Could not update service startup type' };
-      }
-      return await new Promise((resolve) => {
-        const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', svcCmd], { windowsHide: true });
-        let out = '';
-        let errOut = '';
-        proc.stdout.on('data', d => { out += d.toString('utf8'); });
-        proc.stderr.on('data', d => { errOut += d.toString('utf8'); });
-        proc.on('close', code => {
-          if (code === 0 && out.includes('OK')) {
-            appendActivityLog({
-              action: 'cleaner',
-              target: `Set service to Manual: ${svcList.join(', ')}`,
-              details: 'Will no longer auto-start with Windows',
-              status: 'success'
-            });
-            resolve({ success: true, stoppedService: true });
-          } else {
-            resolve({ success: false, error: errOut.trim() || 'Could not update service startup type' });
-          }
-        });
-        proc.on('error', err => resolve({ success: false, error: err.message }));
-      });
-    }
-
-    let psCmd = '';
-    if (scope === 'hkcu_run') {
-      psCmd = `Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name '${safeName}' -Force -ErrorAction Stop; Write-Output 'OK'`;
-    } else if (scope === 'startup_folder') {
-      psCmd = `$dir = [Environment]::GetFolderPath('Startup'); Get-ChildItem -Path $dir -File | Where-Object { $_.BaseName -eq '${safeName}' } | Remove-Item -Force -ErrorAction Stop; Write-Output 'OK'`;
     } else {
-      return { success: false, error: 'Unsupported startup scope' };
+      const prefNum = mode === 'high' ? 2 : (mode === 'power' ? 1 : 0);
+      psCmd = `
+        $p = 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences'
+        if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+        Set-ItemProperty -Path $p -Name '${safeExe}' -Value 'GpuPreference=${prefNum};' -Type String -Force
+        Write-Output 'OK'
+      `;
     }
 
     return await new Promise((resolve) => {
@@ -7550,14 +7403,14 @@ ipcMain.handle('bgapps:disable-startup', async (_event, payload) => {
       proc.on('close', code => {
         if (code === 0 && out.includes('OK')) {
           appendActivityLog({
-            action: 'cleaner',
-            target: `Disabled auto-start: ${name}`,
-            details: `Removed from ${scope === 'hkcu_run' ? 'HKCU\\...\\Run' : 'Startup folder'}`,
+            action: 'update',
+            target: `GPU Preference: ${path.basename(exePath)}`,
+            details: mode === 'remove' ? 'Removed custom GPU preference' : `Set to ${mode === 'high' ? 'High Performance (dGPU)' : (mode === 'power' ? 'Power Saving (iGPU)' : 'Windows Default')}`,
             status: 'success'
           });
           resolve({ success: true });
         } else {
-          resolve({ success: false, error: errOut.trim() || 'Could not disable startup entry' });
+          resolve({ success: false, error: errOut.trim() || 'Failed to update GPU preference' });
         }
       });
       proc.on('error', err => resolve({ success: false, error: err.message }));
@@ -7565,6 +7418,113 @@ ipcMain.handle('bgapps:disable-startup', async (_event, payload) => {
   } catch (err) {
     return { success: false, error: err.message };
   }
+});
+
+ipcMain.handle('gpu:pick-exe', async () => {
+  try {
+    const win = BrowserWindow.getFocusedWindow() || mainWindow;
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: 'Select Application (.exe)',
+      properties: ['openFile'],
+      filters: [{ name: 'Windows Executable', extensions: ['exe'] }]
+    });
+    if (canceled || !filePaths || !filePaths[0]) return { canceled: true };
+    const exePath = filePaths[0];
+    const safeExe = exePath.replace(/'/g, "''");
+    const meta = await new Promise((resolveMeta) => {
+      const psScript = `
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+        $ErrorActionPreference = 'SilentlyContinue'
+        Add-Type -AssemblyName System.Drawing
+        $exePath = '${safeExe}'
+        $appName = [System.IO.Path]::GetFileNameWithoutExtension($exePath)
+        $iconB64 = ''
+        if (Test-Path $exePath) {
+          try {
+            $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exePath)
+            if ($vi.ProductName -and $vi.ProductName.Trim().Length -ge 2) { $appName = $vi.ProductName.Trim() }
+            elseif ($vi.FileDescription -and $vi.FileDescription.Trim().Length -ge 2) { $appName = $vi.FileDescription.Trim() }
+            $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($exePath)
+            if ($ico) {
+              $bmp = $ico.ToBitmap()
+              $ms = New-Object System.IO.MemoryStream
+              $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+              $iconB64 = 'data:image/png;base64,' + [Convert]::ToBase64String($ms.ToArray())
+              $ms.Dispose(); $bmp.Dispose(); $ico.Dispose()
+            }
+          } catch {}
+        }
+        [PSCustomObject]@{ name = $appName; iconBase64 = $iconB64 } | ConvertTo-Json -Compress
+      `;
+      const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { windowsHide: true });
+      let out = '';
+      proc.stdout.on('data', d => { out += d.toString('utf8'); });
+      proc.on('close', () => {
+        try {
+          const idx = out.indexOf('{');
+          resolveMeta(idx >= 0 ? JSON.parse(out.slice(idx)) : {});
+        } catch { resolveMeta({}); }
+      });
+      proc.on('error', () => resolveMeta({}));
+    });
+    return {
+      success: true,
+      exePath,
+      name: meta?.name || path.basename(exePath, '.exe'),
+      iconBase64: meta?.iconBase64 || ''
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('gpu:list-power-plans', async () => {
+  return new Promise((resolve) => {
+    const psScript = `
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      $lines = powercfg /list
+      $plans = @()
+      foreach ($l in $lines) {
+        if ($l -match '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\\s*\\(([^\\)]+)\\)\\s*(\\*)?') {
+          $plans += [PSCustomObject]@{
+            guid = $Matches[1]
+            name = $Matches[2].Trim()
+            active = [bool]$Matches[3]
+          }
+        }
+      }
+      if ($plans.Count -eq 0) { Write-Output '[]' }
+      else { ConvertTo-Json -InputObject @($plans) -Compress }
+    `;
+    const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { windowsHide: true });
+    let out = '';
+    proc.stdout.on('data', d => { out += d.toString('utf8'); });
+    proc.on('close', () => {
+      try {
+        const idx = out.indexOf('[');
+        const plans = JSON.parse(idx >= 0 ? out.slice(idx) : '[]');
+        resolve({ success: true, plans: Array.isArray(plans) ? plans : [] });
+      } catch (err) {
+        resolve({ success: false, error: err.message, plans: [] });
+      }
+    });
+    proc.on('error', err => resolve({ success: false, error: err.message, plans: [] }));
+  });
+});
+
+ipcMain.handle('gpu:set-power-plan', async (_event, guid) => {
+  const cleanGuid = String(guid || '').trim();
+  if (!/^[0-9a-fA-F-]{36}$/.test(cleanGuid)) return { success: false, error: 'Invalid power plan GUID' };
+  return new Promise((resolve) => {
+    const proc = spawn('powercfg', ['/setactive', cleanGuid], { windowsHide: true });
+    let errOut = '';
+    proc.stderr.on('data', d => { errOut += d.toString('utf8'); });
+    proc.on('close', code => {
+      if (code === 0) resolve({ success: true });
+      else resolve({ success: false, error: errOut.trim() || 'Failed to switch power plan' });
+    });
+    proc.on('error', err => resolve({ success: false, error: err.message }));
+  });
 });
 
 // ─── Wingetix Complete Profile Backup & Restore (v1.3.1) ──────────────────────
@@ -7648,4 +7608,538 @@ ipcMain.handle('profile:import', async () => {
   } catch (err) {
     return { success: false, error: err.message };
   }
+});
+
+// ─── PC Optimizations / Windows Tweaks (v1.3.2) ───────────────────────────────
+const ADMIN_REQUIRED_TWEAKS = new Set([
+  'hags',
+  'mmcss_games',
+  'ultimate_power',
+  'telemetry',
+  'activity_history',
+  'hibernation',
+  'fast_startup',
+  'network_throttling',
+  'nagle',
+  'safe_services'
+]);
+
+function runTweakScanScript() {
+  return new Promise((resolve) => {
+    const psScript = `
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      $ErrorActionPreference = 'SilentlyContinue'
+      function Get-RegVal($path, $name) {
+        if (Test-Path $path) {
+          $p = Get-ItemProperty -Path $path -Name $name
+          if ($null -ne $p) { return $p.$name }
+        }
+        return $null
+      }
+
+      # Gaming
+      $gameModeVal = Get-RegVal 'HKCU:\\Software\\Microsoft\\GameBar' 'AllowAutoGameMode'
+      $gameModeVal2 = Get-RegVal 'HKCU:\\Software\\Microsoft\\GameBar' 'AutoGameModeEnabled'
+      $gameMode = (($null -eq $gameModeVal -or [int]$gameModeVal -eq 1) -and ($null -eq $gameModeVal2 -or [int]$gameModeVal2 -eq 1))
+
+      $hagsVal = Get-RegVal 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers' 'HwSchMode'
+      $hags = ([int]$hagsVal -eq 2)
+
+      $mmcssPath = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games'
+      $gpuPrio = Get-RegVal $mmcssPath 'GPU Priority'
+      $cpuPrio = Get-RegVal $mmcssPath 'Priority'
+      $mmcss = ([int]$gpuPrio -eq 8 -and [int]$cpuPrio -ge 6)
+
+      $activeScheme = (powercfg /getactivescheme) -join ' '
+      $ultimate = ($activeScheme -match 'e9a42b02-d5df-448d-aa00-03f14749eb61' -or $activeScheme -match 'Ultimate Performance|Máximo rendimiento')
+
+      # Privacy
+      $telVal = Get-RegVal 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection' 'AllowTelemetry'
+      $telVal2 = Get-RegVal 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection' 'AllowTelemetry'
+      $diagSvc = Get-Service -Name 'DiagTrack'
+      $hasZeroTel = (($null -ne $telVal -and [int]$telVal -eq 0) -or ($null -ne $telVal2 -and [int]$telVal2 -eq 0))
+      $telemetry = ($hasZeroTel -and ($diagSvc -and $diagSvc.StartType -eq 'Disabled'))
+
+      $cdmPath = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager'
+      $cdm1 = Get-RegVal $cdmPath 'SubscribedContent-338388Enabled'
+      $cdm2 = Get-RegVal $cdmPath 'SubscribedContent-338389Enabled'
+      $cdm3 = Get-RegVal $cdmPath 'SystemPaneSuggestionsEnabled'
+      $ads = (($null -eq $cdm1 -or [int]$cdm1 -eq 0) -and ($null -eq $cdm2 -or [int]$cdm2 -eq 0) -and ($null -ne $cdm3 -and [int]$cdm3 -eq 0))
+
+      $advId = Get-RegVal 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo' 'Enabled'
+      $pubAct = Get-RegVal 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System' 'PublishUserActivities'
+      $activity = ($null -ne $advId -and [int]$advId -eq 0 -and ($null -eq $pubAct -or [int]$pubAct -eq 0))
+
+      $bgGlobal = Get-RegVal 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications' 'GlobalUserDisabled'
+      $bgApps = ($null -ne $bgGlobal -and [int]$bgGlobal -eq 1)
+
+      # System & Storage
+      $hiber = -not (Test-Path "$env:SystemDrive\\hiberfil.sys")
+
+      $ms1 = Get-RegVal 'HKCU:\\Control Panel\\Mouse' 'MouseSpeed'
+      $ms2 = Get-RegVal 'HKCU:\\Control Panel\\Mouse' 'MouseThreshold1'
+      $ms3 = Get-RegVal 'HKCU:\\Control Panel\\Mouse' 'MouseThreshold2'
+      $mouse = ("$ms1" -eq '0' -and "$ms2" -eq '0' -and "$ms3" -eq '0')
+
+      $fsVal = Get-RegVal 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power' 'HiberbootEnabled'
+      $fastStartup = ($null -ne $fsVal -and [int]$fsVal -eq 0)
+
+      $menuDelay = Get-RegVal 'HKCU:\\Control Panel\\Desktop' 'MenuShowDelay'
+      $killTimeout = Get-RegVal 'HKCU:\\Control Panel\\Desktop' 'WaitToKillAppTimeout'
+      $uiResp = ($null -ne $menuDelay -and [int]$menuDelay -le 50 -and $null -ne $killTimeout -and [int]$killTimeout -le 2000)
+
+      # Network & Services
+      $netThrottle = Get-RegVal 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile' 'NetworkThrottlingIndex'
+      $netOpt = ($null -ne $netThrottle -and ([uint32]$netThrottle -eq 4294967295))
+
+      $nagle = $false
+      $ifaces = Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces'
+      foreach ($if in $ifaces) {
+        $p = Get-ItemProperty -Path $if.PSPath
+        if ($p.TcpAckFrequency -eq 1 -and $p.TCPNoDelay -eq 1) { $nagle = $true; break }
+      }
+
+      $s1 = (Get-Service -Name 'Fax').StartType
+      $s2 = (Get-Service -Name 'RetailDemo').StartType
+      $s3 = (Get-Service -Name 'MapsBroker').StartType
+      $safeSvcs = (($s1 -eq 'Disabled' -or $null -eq $s1) -and ($s2 -eq 'Disabled' -or $null -eq $s2) -and ($s3 -eq 'Disabled' -or $null -eq $s3))
+
+      # Windows Personalization
+      $ctxMenu = Test-Path 'HKCU:\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32'
+      $hideExt = Get-RegVal 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' 'HideFileExt'
+      $showExt = ($null -ne $hideExt -and [int]$hideExt -eq 0)
+      $bingDis = Get-RegVal 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer' 'DisableSearchBoxSuggestions'
+      $bingDis2 = Get-RegVal 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search' 'BingSearchEnabled'
+      $bingDis3 = Get-RegVal 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search' 'DisableWebSearch'
+      $noBing = (($null -ne $bingDis -and [int]$bingDis -eq 1) -or ($null -ne $bingDis2 -and [int]$bingDis2 -eq 0) -or ($null -ne $bingDis3 -and [int]$bingDis3 -eq 1))
+      $transVal = Get-RegVal 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize' 'EnableTransparency'
+      $noTrans = ($null -ne $transVal -and [int]$transVal -eq 0)
+
+      [PSCustomObject]@{
+        game_mode = [bool]$gameMode
+        hags = [bool]$hags
+        mmcss_games = [bool]$mmcss
+        ultimate_power = [bool]$ultimate
+        telemetry = [bool]$telemetry
+        windows_ads = [bool]$ads
+        activity_history = [bool]$activity
+        bg_apps_global = [bool]$bgApps
+        hibernation = [bool]$hiber
+        mouse_accel = [bool]$mouse
+        fast_startup = [bool]$fastStartup
+        ui_response = [bool]$uiResp
+        network_throttling = [bool]$netOpt
+        nagle = [bool]$nagle
+        safe_services = [bool]$safeSvcs
+        win11_context_menu = [bool]$ctxMenu
+        show_file_ext = [bool]$showExt
+        disable_bing_search = [bool]$noBing
+        disable_transparency = [bool]$noTrans
+      } | ConvertTo-Json -Compress
+    `;
+    const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { windowsHide: true });
+    let out = '';
+    proc.stdout.on('data', d => { out += d.toString('utf8'); });
+    proc.on('close', () => {
+      try {
+        const idx = out.indexOf('{');
+        const parsed = JSON.parse(idx >= 0 ? out.slice(idx) : '{}');
+        resolve({ success: true, states: parsed, isAdmin: isAdminProcess });
+      } catch (err) {
+        resolve({ success: false, error: err.message, states: {}, isAdmin: isAdminProcess });
+      }
+    });
+    proc.on('error', err => resolve({ success: false, error: err.message, states: {}, isAdmin: isAdminProcess }));
+  });
+}
+
+ipcMain.handle('tweaks:scan', async () => {
+  return await runTweakScanScript();
+});
+
+ipcMain.handle('tweaks:apply', async (_event, payload) => {
+  try {
+    const ids = Array.isArray(payload?.ids) ? payload.ids : (payload?.id ? [payload.id] : []);
+    const enable = !!payload?.enable;
+    if (!ids.length) return { success: false, error: 'No optimization ID specified' };
+
+    const needsAdmin = ids.some(id => ADMIN_REQUIRED_TWEAKS.has(id));
+    if (needsAdmin && !isAdminProcess) {
+      return { success: false, needsElevation: true, error: 'Administrator privileges required' };
+    }
+
+    const blocks = [];
+    for (const id of ids) {
+      if (id === 'game_mode') {
+        const v = enable ? 1 : 0;
+        blocks.push(`
+          $p = 'HKCU:\\Software\\Microsoft\\GameBar'
+          if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+          Set-ItemProperty -Path $p -Name 'AllowAutoGameMode' -Value ${v} -Type DWord -Force
+          Set-ItemProperty -Path $p -Name 'AutoGameModeEnabled' -Value ${v} -Type DWord -Force
+        `);
+      } else if (id === 'hags') {
+        const v = enable ? 2 : 1;
+        blocks.push(`
+          $p = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers'
+          if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+          Set-ItemProperty -Path $p -Name 'HwSchMode' -Value ${v} -Type DWord -Force
+        `);
+      } else if (id === 'mmcss_games') {
+        if (enable) {
+          blocks.push(`
+            $p = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games'
+            if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+            Set-ItemProperty -Path $p -Name 'GPU Priority' -Value 8 -Type DWord -Force
+            Set-ItemProperty -Path $p -Name 'Priority' -Value 6 -Type DWord -Force
+            Set-ItemProperty -Path $p -Name 'Scheduling Category' -Value 'High' -Type String -Force
+          `);
+        } else {
+          blocks.push(`
+            $p = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games'
+            if (Test-Path $p) {
+              Set-ItemProperty -Path $p -Name 'GPU Priority' -Value 8 -Type DWord -Force
+              Set-ItemProperty -Path $p -Name 'Priority' -Value 2 -Type DWord -Force
+              Set-ItemProperty -Path $p -Name 'Scheduling Category' -Value 'Medium' -Type String -Force
+            }
+          `);
+        }
+      } else if (id === 'ultimate_power') {
+        if (enable) {
+          blocks.push(`
+            $list = (powercfg /list) -join "\`n"
+            if ($list -match '([0-9a-fA-F-]{36})\\s*\\((?:Ultimate Performance|Máximo rendimiento)\\)') {
+              powercfg /setactive $Matches[1] | Out-Null
+            } else {
+              $dup = (powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61) -join ' '
+              if ($dup -match '([0-9a-fA-F-]{36})') {
+                powercfg /setactive $Matches[1] | Out-Null
+              }
+            }
+          `);
+        } else {
+          blocks.push(`powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e | Out-Null`);
+        }
+      } else if (id === 'telemetry') {
+        if (enable) {
+          blocks.push(`
+            $p = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection'
+            if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+            Set-ItemProperty -Path $p -Name 'AllowTelemetry' -Value 0 -Type DWord -Force
+            Stop-Service -Name 'DiagTrack' -Force -ErrorAction SilentlyContinue
+            Set-Service -Name 'DiagTrack' -StartupType Disabled -ErrorAction SilentlyContinue
+          `);
+        } else {
+          blocks.push(`
+            $p = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection'
+            if (Test-Path $p) { Remove-ItemProperty -Path $p -Name 'AllowTelemetry' -ErrorAction SilentlyContinue }
+            Set-Service -Name 'DiagTrack' -StartupType Automatic -ErrorAction SilentlyContinue
+            Start-Service -Name 'DiagTrack' -ErrorAction SilentlyContinue
+          `);
+        }
+      } else if (id === 'windows_ads') {
+        const v = enable ? 0 : 1;
+        blocks.push(`
+          $p = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager'
+          if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+          foreach ($k in @('SubscribedContent-338388Enabled','SubscribedContent-338389Enabled','SubscribedContent-353698Enabled','SystemPaneSuggestionsEnabled','SoftLandingEnabled')) {
+            Set-ItemProperty -Path $p -Name $k -Value ${v} -Type DWord -Force
+          }
+        `);
+      } else if (id === 'activity_history') {
+        if (enable) {
+          blocks.push(`
+            $p1 = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo'
+            if (-not (Test-Path $p1)) { New-Item -Path $p1 -Force | Out-Null }
+            Set-ItemProperty -Path $p1 -Name 'Enabled' -Value 0 -Type DWord -Force
+            $p2 = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System'
+            if (-not (Test-Path $p2)) { New-Item -Path $p2 -Force | Out-Null }
+            Set-ItemProperty -Path $p2 -Name 'PublishUserActivities' -Value 0 -Type DWord -Force
+          `);
+        } else {
+          blocks.push(`
+            $p1 = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo'
+            if (Test-Path $p1) { Set-ItemProperty -Path $p1 -Name 'Enabled' -Value 1 -Type DWord -Force }
+            $p2 = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System'
+            if (Test-Path $p2) { Remove-ItemProperty -Path $p2 -Name 'PublishUserActivities' -ErrorAction SilentlyContinue }
+          `);
+        }
+      } else if (id === 'bg_apps_global') {
+        const v = enable ? 1 : 0;
+        blocks.push(`
+          $p = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications'
+          if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+          Set-ItemProperty -Path $p -Name 'GlobalUserDisabled' -Value ${v} -Type DWord -Force
+        `);
+      } else if (id === 'hibernation') {
+        blocks.push(enable ? `powercfg /hibernate off | Out-Null` : `powercfg /hibernate on | Out-Null`);
+      } else if (id === 'mouse_accel') {
+        if (enable) {
+          blocks.push(`
+            $p = 'HKCU:\\Control Panel\\Mouse'
+            Set-ItemProperty -Path $p -Name 'MouseSpeed' -Value '0' -Type String -Force
+            Set-ItemProperty -Path $p -Name 'MouseThreshold1' -Value '0' -Type String -Force
+            Set-ItemProperty -Path $p -Name 'MouseThreshold2' -Value '0' -Type String -Force
+          `);
+        } else {
+          blocks.push(`
+            $p = 'HKCU:\\Control Panel\\Mouse'
+            Set-ItemProperty -Path $p -Name 'MouseSpeed' -Value '1' -Type String -Force
+            Set-ItemProperty -Path $p -Name 'MouseThreshold1' -Value '6' -Type String -Force
+            Set-ItemProperty -Path $p -Name 'MouseThreshold2' -Value '10' -Type String -Force
+          `);
+        }
+      } else if (id === 'fast_startup') {
+        const v = enable ? 0 : 1;
+        blocks.push(`
+          $p = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power'
+          if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+          Set-ItemProperty -Path $p -Name 'HiberbootEnabled' -Value ${v} -Type DWord -Force
+        `);
+      } else if (id === 'ui_response') {
+        if (enable) {
+          blocks.push(`
+            $p = 'HKCU:\\Control Panel\\Desktop'
+            Set-ItemProperty -Path $p -Name 'MenuShowDelay' -Value '50' -Type String -Force
+            Set-ItemProperty -Path $p -Name 'WaitToKillAppTimeout' -Value '2000' -Type String -Force
+            Set-ItemProperty -Path $p -Name 'HungAppTimeout' -Value '2000' -Type String -Force
+          `);
+        } else {
+          blocks.push(`
+            $p = 'HKCU:\\Control Panel\\Desktop'
+            Set-ItemProperty -Path $p -Name 'MenuShowDelay' -Value '400' -Type String -Force
+            Set-ItemProperty -Path $p -Name 'WaitToKillAppTimeout' -Value '20000' -Type String -Force
+            Set-ItemProperty -Path $p -Name 'HungAppTimeout' -Value '5000' -Type String -Force
+          `);
+        }
+      } else if (id === 'network_throttling') {
+        const v = enable ? '0xffffffff' : '10';
+        blocks.push(`
+          $p = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile'
+          if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+          Set-ItemProperty -Path $p -Name 'NetworkThrottlingIndex' -Value ${v} -Type DWord -Force
+        `);
+      } else if (id === 'nagle') {
+        if (enable) {
+          blocks.push(`
+            $ifaces = Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces' -ErrorAction SilentlyContinue
+            foreach ($if in $ifaces) {
+              $ip = (Get-ItemProperty -Path $if.PSPath -ErrorAction SilentlyContinue)
+              if ($ip.DhcpIPAddress -or $ip.IPAddress) {
+                Set-ItemProperty -Path $if.PSPath -Name 'TcpAckFrequency' -Value 1 -Type DWord -Force
+                Set-ItemProperty -Path $if.PSPath -Name 'TCPNoDelay' -Value 1 -Type DWord -Force
+              }
+            }
+          `);
+        } else {
+          blocks.push(`
+            $ifaces = Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces' -ErrorAction SilentlyContinue
+            foreach ($if in $ifaces) {
+              Remove-ItemProperty -Path $if.PSPath -Name 'TcpAckFrequency' -ErrorAction SilentlyContinue
+              Remove-ItemProperty -Path $if.PSPath -Name 'TCPNoDelay' -ErrorAction SilentlyContinue
+            }
+          `);
+        }
+      } else if (id === 'safe_services') {
+        const mode = enable ? 'Disabled' : 'Manual';
+        blocks.push(`
+          foreach ($svc in @('Fax','RetailDemo','MapsBroker')) {
+            if (Get-Service -Name $svc -ErrorAction SilentlyContinue) {
+              if ('${mode}' -eq 'Disabled') { Stop-Service -Name $svc -Force -ErrorAction SilentlyContinue }
+              Set-Service -Name $svc -StartupType ${mode} -ErrorAction SilentlyContinue
+            }
+          }
+        `);
+      } else if (id === 'win11_context_menu') {
+        if (enable) {
+          blocks.push(`
+            $p = 'HKCU:\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32'
+            if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+            Set-ItemProperty -Path $p -Name '(Default)' -Value '' -Type String -Force
+          `);
+        } else {
+          blocks.push(`
+            $p = 'HKCU:\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}'
+            if (Test-Path $p) { Remove-Item -Path $p -Recurse -Force -ErrorAction SilentlyContinue }
+          `);
+        }
+      } else if (id === 'show_file_ext') {
+        const v = enable ? 0 : 1;
+        blocks.push(`
+          $p = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced'
+          if (Test-Path $p) { Set-ItemProperty -Path $p -Name 'HideFileExt' -Value ${v} -Type DWord -Force }
+        `);
+      } else if (id === 'disable_bing_search') {
+        if (enable) {
+          blocks.push(`
+            $p = 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer'
+            if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+            Set-ItemProperty -Path $p -Name 'DisableSearchBoxSuggestions' -Value 1 -Type DWord -Force
+            $p2 = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search'
+            if (-not (Test-Path $p2)) { New-Item -Path $p2 -Force | Out-Null }
+            Set-ItemProperty -Path $p2 -Name 'BingSearchEnabled' -Value 0 -Type DWord -Force
+          `);
+        } else {
+          blocks.push(`
+            $p = 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer'
+            if (Test-Path $p) { Remove-ItemProperty -Path $p -Name 'DisableSearchBoxSuggestions' -ErrorAction SilentlyContinue }
+            $p2 = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search'
+            if (Test-Path $p2) { Remove-ItemProperty -Path $p2 -Name 'BingSearchEnabled' -ErrorAction SilentlyContinue }
+          `);
+        }
+      } else if (id === 'disable_transparency') {
+        const v = enable ? 0 : 1;
+        blocks.push(`
+          $p = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize'
+          if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+          Set-ItemProperty -Path $p -Name 'EnableTransparency' -Value ${v} -Type DWord -Force
+        `);
+      }
+    }
+
+    const fullScript = `
+      $ErrorActionPreference = 'SilentlyContinue'
+      ${blocks.join('\n')}
+      Write-Output 'TWEAKS_OK'
+    `;
+
+    const applyOk = await new Promise((resolve) => {
+      const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', fullScript], { windowsHide: true });
+      let out = '';
+      let errOut = '';
+      proc.stdout.on('data', d => { out += d.toString('utf8'); });
+      proc.stderr.on('data', d => { errOut += d.toString('utf8'); });
+      proc.on('close', code => {
+        resolve({ ok: code === 0 && out.includes('TWEAKS_OK'), error: errOut.trim() });
+      });
+      proc.on('error', err => resolve({ ok: false, error: err.message }));
+    });
+
+    if (!applyOk.ok) {
+      return { success: false, error: applyOk.error || 'Failed to apply optimization' };
+    }
+
+    appendActivityLog({
+      action: 'update',
+      target: ids.length === 1 ? `Optimization: ${ids[0]}` : `PC Optimizations (${ids.length})`,
+      details: enable ? 'Applied optimization' : 'Restored Windows default',
+      status: 'success'
+    });
+
+    const refreshed = await runTweakScanScript();
+    return { success: true, states: refreshed.states || {} };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// ─── Repair WinGet Sources & Cache (v1.3.2) ─────────────────────────────────
+ipcMain.handle('winget:repair', async () => {
+  if (!isAdminProcess) {
+    return { success: false, needsElevation: true, error: 'Administrator privileges required to reset WinGet sources' };
+  }
+  return new Promise((resolve) => {
+    const psScript = `
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      $ErrorActionPreference = 'SilentlyContinue'
+      winget source reset --force 2>&1 | Out-Null
+      winget source update --disable-interactivity 2>&1 | Out-Null
+      $cacheDir = "$env:LOCALAPPDATA\\Packages\\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\\LocalState"
+      if (Test-Path "$cacheDir\\Microsoft.Winget.Source_8wekyb3d8bbwe") {
+        Remove-Item "$cacheDir\\Microsoft.Winget.Source_8wekyb3d8bbwe\\*.db" -Force -ErrorAction SilentlyContinue
+      }
+      Write-Output 'WINGET_REPAIRED'
+    `;
+    const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { windowsHide: true });
+    let out = '';
+    let errOut = '';
+    proc.stdout.on('data', d => { out += d.toString('utf8'); });
+    proc.stderr.on('data', d => { errOut += d.toString('utf8'); });
+    proc.on('close', code => {
+      if (code === 0 && out.includes('WINGET_REPAIRED')) {
+        appendActivityLog({
+          action: 'update',
+          target: 'Repair WinGet',
+          details: 'Reset WinGet sources and refreshed package index',
+          status: 'success'
+        });
+        resolve({ success: true });
+      } else {
+        resolve({ success: false, error: errOut.trim() || 'Failed to repair WinGet' });
+      }
+    });
+    proc.on('error', err => resolve({ success: false, error: err.message }));
+  });
+});
+
+// ─── Export Installed WinGet Packages for Software Packs (v1.3.2) ───────────
+ipcMain.handle('bundles:export-installed', async () => {
+  return new Promise((resolve) => {
+    const tmpFile = path.join(os.tmpdir(), `wingetix-export-${Date.now()}.json`);
+    const proc = spawn('winget', ['export', '-o', tmpFile, '--accept-source-agreements', '--disable-interactivity'], { windowsHide: true });
+    let errOut = '';
+    proc.stderr.on('data', d => { errOut += d.toString('utf8'); });
+    proc.on('close', () => {
+      try {
+        if (!fs.existsSync(tmpFile)) {
+          return resolve({ success: false, error: errOut.trim() || 'WinGet export produced no output.' });
+        }
+        const raw = fs.readFileSync(tmpFile, 'utf8');
+        try { fs.unlinkSync(tmpFile); } catch (_) {}
+        const parsed = JSON.parse(raw);
+        const ids = [];
+        if (parsed && Array.isArray(parsed.Sources)) {
+          for (const src of parsed.Sources) {
+            if (Array.isArray(src.Packages)) {
+              for (const pkg of src.Packages) {
+                if (pkg && pkg.PackageIdentifier) {
+                  ids.push({
+                    id: pkg.PackageIdentifier,
+                    source: (src.SourceDetails && src.SourceDetails.Name) ? src.SourceDetails.Name : 'winget'
+                  });
+                }
+              }
+            }
+          }
+        }
+
+        // Resolve friendly display names via `winget list` so Store IDs (e.g. 9NF8H0H7WMLT) get real names
+        const listProc = spawn('winget', ['list', '--disable-interactivity'], { windowsHide: true });
+        let listOut = '';
+        listProc.stdout.on('data', d => { listOut += d.toString('utf8'); });
+        listProc.on('close', () => {
+          const nameById = {};
+          const lines = listOut.split(/\r?\n/);
+          let idCol = -1;
+          let verCol = -1;
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            if (idCol < 0 && /\bId\b/.test(line) && (/\bVersion\b/i.test(line) || /\bVersi/i.test(line))) {
+              idCol = line.indexOf('Id');
+              const vMatch = line.match(/\b(Version|Versi[^\s]*)\b/i);
+              verCol = vMatch ? vMatch.index : -1;
+              continue;
+            }
+            if (idCol > 0 && line.length > idCol && !/^-+$/.test(line.trim())) {
+              const namePart = line.slice(0, idCol).trim();
+              const restPart = verCol > idCol ? line.slice(idCol, verCol).trim() : line.slice(idCol).trim().split(/\s+/)[0];
+              if (namePart && restPart && !/\s/.test(restPart)) {
+                nameById[restPart.toLowerCase()] = namePart;
+              }
+            }
+          }
+          const enriched = ids.map(item => ({
+            ...item,
+            name: nameById[item.id.toLowerCase()] || ''
+          }));
+          resolve({ success: true, packages: enriched });
+        });
+        listProc.on('error', () => resolve({ success: true, packages: ids }));
+      } catch (err) {
+        try { if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile); } catch (_) {}
+        resolve({ success: false, error: err.message });
+      }
+    });
+    proc.on('error', err => resolve({ success: false, error: err.message }));
+  });
 });

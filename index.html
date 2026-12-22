@@ -39,7 +39,7 @@
               <span class="dropdown-header-title">Wingetix</span>
               <span class="dropdown-header-sub" data-i18n="app_subtitle">Control & Cleaner Panel</span>
             </div>
-            <span class="dropdown-version-pill">v1.3.1</span>
+            <span class="dropdown-version-pill">v1.3.2</span>
           </div>
 
           <div class="titlebar-dropdown-divider"></div>
@@ -156,6 +156,19 @@
             </div>
           </button>
 
+          <button id="menu-open-kofi" class="titlebar-dropdown-item" role="menuitem">
+            <div class="dropdown-item-left">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8h1a4 4 0 0 1 0 8h-1"/>
+                <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/>
+                <line x1="6" y1="1" x2="6" y2="4"/>
+                <line x1="10" y1="1" x2="10" y2="4"/>
+                <line x1="14" y1="1" x2="14" y2="4"/>
+              </svg>
+              <span class="dropdown-item-primary" data-i18n="menu_kofi">Support on Ko-fi</span>
+            </div>
+          </button>
+
           <button id="menu-open-about" class="titlebar-dropdown-item" role="menuitem">
             <div class="dropdown-item-left">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -177,7 +190,7 @@
           </button>
         </div>
       </div>
-      <span id="titlebar-app-version" class="app-version-badge" data-i18n-title="titlebar_version_tooltip" title="Installed version: v1.3.1. Click to check for updates on GitHub">v1.3.1</span>
+      <span id="titlebar-app-version" class="app-version-badge" data-i18n-title="titlebar_version_tooltip" title="Installed version: v1.3.2. Click to check for updates on GitHub">v1.3.2</span>
       <button id="btn-titlebar-admin" type="button" class="titlebar-admin-btn" title="Click to elevate Wingetix as Administrator once (avoids repeated UAC prompts during batch updates)">
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
         <span id="btn-titlebar-admin-label">Run as Admin</span>
@@ -238,6 +251,10 @@
           <span data-i18n="nav_gpu">Graphics & Control</span>
           <span id="nav-gpu-badge" class="nav-gpu-update-badge hidden" title="GPU Driver Update Available">1</span>
         </button>
+        <button id="nav-tweaks" class="nav-nav-btn" aria-label="PC Optimizations">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span id="nav-tweaks-label">PC Optimizations</span>
+        </button>
         <button id="nav-bundles" class="nav-nav-btn" data-i18n-aria="nav_bundles" aria-label="Software Packs">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
@@ -252,12 +269,6 @@
             <polyline points="9 12 11 14 15 10"/>
           </svg>
           <span data-i18n="nav_restore">Restore Points</span>
-        </button>
-        <button id="nav-bgapps" class="nav-nav-btn" data-i18n-aria="nav_bgapps" aria-label="Background Apps">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-          </svg>
-          <span data-i18n="nav_bgapps">Background Apps</span>
         </button>
       </div>
 
@@ -484,6 +495,10 @@
               <span data-i18n="btn_cleaner_deselect_all">Deselect All</span>
             </button>
           </div>
+          <button id="btn-cleaner-repair-winget" class="btn btn-ghost" aria-label="Repair WinGet">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span id="btn-cleaner-repair-winget-lbl">Repair WinGet</span>
+          </button>
         </div>
       </div>
 
@@ -515,38 +530,43 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
             <span data-i18n="btn_bundles_create_pack">Create Pack</span>
           </button>
+          <button id="btn-bundles-export-installed" class="btn btn-ghost" aria-label="Export WinGet Backup" title="Exports all WinGet-compatible installed apps so you can reinstall them in 1 click after formatting">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span id="btn-bundles-export-installed-lbl">Export WinGet Backup</span>
+          </button>
         </div>
       </div>
 
-      <!-- Background Apps Controls Wrapper -->
-      <div id="sidebar-bgapps-controls" class="sidebar-section-controls hidden">
+      <!-- PC Optimizations Controls Wrapper -->
+      <div id="sidebar-tweaks-controls" class="sidebar-section-controls hidden">
         <div class="stats-grid">
           <div class="stat-card glass">
-            <span id="stat-bgapps-total" class="stat-number">—</span>
-            <span class="stat-label" data-i18n="stat_bgapps_total">Hidden Apps</span>
+            <span id="stat-tweaks-active" class="stat-number">—</span>
+            <span id="stat-tweaks-active-lbl" class="stat-label">Optimized</span>
           </div>
           <div class="stat-card glass">
-            <span id="stat-bgapps-ram" class="stat-number">—</span>
-            <span class="stat-label" data-i18n="stat_bgapps_ram">RAM Used</span>
+            <span id="stat-tweaks-total" class="stat-number">19</span>
+            <span id="stat-tweaks-total-lbl" class="stat-label">Available</span>
           </div>
         </div>
+
         <div class="action-buttons">
-          <button id="btn-scan-bgapps" class="btn btn-primary" data-i18n-aria="btn_scan_bgapps" aria-label="Scan Background Apps">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <span data-i18n="btn_scan_bgapps">Scan Apps</span>
+          <button id="btn-tweaks-refresh" class="btn btn-primary" aria-label="Refresh">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M21 12a9 9 0 11-6.219-8.56" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span id="btn-tweaks-refresh-lbl">Check Status</span>
           </button>
-          <button id="btn-kill-selected-bgapps" class="btn btn-danger" disabled data-i18n-aria="btn_kill_selected_bgapps" aria-label="End Selected Apps">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-            <span id="btn-kill-selected-bgapps-label" data-i18n="btn_kill_selected_bgapps">End Selected</span>
+          <button id="btn-tweaks-apply-rec" class="btn btn-accent" aria-label="Apply Recommended">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span id="btn-tweaks-apply-rec-lbl">Apply Recommended</span>
           </button>
-          <div class="cleaner-quick-select-row">
-            <button id="btn-bgapps-select-all" type="button" class="btn btn-ghost btn-sm btn-cleaner-quick-select">
-              <span data-i18n="btn_cleaner_select_all">Select All</span>
-            </button>
-            <button id="btn-bgapps-deselect-all" type="button" class="btn btn-ghost btn-sm btn-cleaner-quick-deselect">
-              <span data-i18n="btn_cleaner_deselect_all">Deselect All</span>
-            </button>
-          </div>
+          <button id="btn-tweaks-create-restore" class="btn btn-ghost" aria-label="Create Restore Point">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            <span id="btn-tweaks-create-restore-lbl">Create Restore Point</span>
+          </button>
+          <button id="btn-tweaks-restore-all" class="btn btn-ghost" aria-label="Restore Defaults">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <span id="btn-tweaks-restore-all-lbl">Restore Defaults</span>
+          </button>
         </div>
       </div>
     </aside>
@@ -800,6 +820,17 @@
           </div>
           <div id="updates-selection-list" class="selection-drawer-list"></div>
           <div class="selection-drawer-footer">
+            <div id="updates-drawer-live-summary" class="selection-drawer-live-summary hidden">
+              <div class="selection-drawer-live-head">
+                <span id="updates-drawer-live-dot" class="selection-drawer-live-dot"></span>
+                <span id="updates-drawer-live-title" class="selection-drawer-live-title">Ready</span>
+                <span id="updates-drawer-live-pct" class="selection-drawer-live-pct">0%</span>
+              </div>
+              <div id="updates-drawer-live-sub" class="selection-drawer-live-sub">—</div>
+              <div class="selection-drawer-overall-track">
+                <div id="updates-drawer-overall-fill" class="selection-drawer-overall-fill" style="width: 0%;"></div>
+              </div>
+            </div>
             <div class="selection-drawer-summary">
               <span id="updates-drawer-size-label">Total size</span>
               <span id="updates-drawer-total-size" class="selection-drawer-size-val">—</span>
@@ -1284,6 +1315,78 @@
               <!-- Populated dynamically with clean installation cards -->
             </div>
           </div>
+
+          <!-- Per-App DirectX GPU Preferences (Collapsible, Native Windows HKCU) -->
+          <div id="gpu-app-prefs-wrapper" class="gpu-collapsible-wrapper">
+            <button id="btn-toggle-gpu-app-prefs" type="button" class="btn-collapsible-toggle" aria-expanded="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chevron-icon"><polyline points="6 9 12 15 18 9"/></svg>
+              <span id="gpu-app-prefs-toggle-label">Per-app GPU preferences (High Performance / Power Saving)</span>
+            </button>
+            <div id="gpu-app-prefs-container" class="gpu-optional-suites-container hidden">
+              <div class="gpu-prefs-card glass">
+                <div class="gpu-prefs-header">
+                  <div>
+                    <h4 id="gpu-prefs-title" class="gpu-prefs-title">Per-App Graphics Preference</h4>
+                    <p id="gpu-prefs-desc" class="gpu-prefs-desc">Choose an application (.exe) and assign it to Automatic, Dedicated GPU, or Integrated GPU.</p>
+                  </div>
+                  <button id="btn-gpu-prefs-add" type="button" class="btn btn-accent btn-sm gpu-prefs-add-btn">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                    <span id="btn-gpu-prefs-add-label">Choose Application (.exe)</span>
+                  </button>
+                </div>
+
+                <!-- Selected App Action Panel -->
+                <div id="gpu-pref-selected-panel" class="gpu-pref-selected-panel hidden">
+                  <div class="gpu-pref-selected-top">
+                    <div id="gpu-pref-selected-icon" class="gpu-pref-selected-icon"></div>
+                    <div class="gpu-pref-info">
+                      <div id="gpu-pref-selected-name" class="gpu-pref-name"></div>
+                      <div id="gpu-pref-selected-path" class="gpu-pref-path"></div>
+                    </div>
+                    <button id="btn-gpu-pref-clear-sel" type="button" class="gpu-pref-del" title="Close" aria-label="Close">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                  </div>
+
+                  <div id="gpu-pref-mode-buttons" class="gpu-pref-3btns">
+                    <button type="button" class="gpu-pref-choice-btn" data-mode="default">
+                      <span class="gpu-choice-num">1</span>
+                      <span class="gpu-choice-text">
+                        <strong id="gpu-choice-auto-title">Automatic</strong>
+                        <small id="gpu-choice-auto-sub">Windows decides</small>
+                      </span>
+                    </button>
+                    <button type="button" class="gpu-pref-choice-btn" data-mode="high">
+                      <span class="gpu-choice-num">2</span>
+                      <span class="gpu-choice-text">
+                        <strong id="gpu-choice-dgpu-title">Dedicated GPU</strong>
+                        <small id="gpu-choice-dgpu-sub">High performance</small>
+                      </span>
+                    </button>
+                    <button type="button" class="gpu-pref-choice-btn" data-mode="power">
+                      <span class="gpu-choice-num">3</span>
+                      <span class="gpu-choice-text">
+                        <strong id="gpu-choice-igpu-title">Integrated GPU</strong>
+                        <small id="gpu-choice-igpu-sub">Power saving</small>
+                      </span>
+                    </button>
+                  </div>
+
+                  <div class="gpu-pref-optional-plan">
+                    <button id="btn-toggle-gpu-power-plan" type="button" class="gpu-pref-plan-toggle" aria-expanded="false">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chevron-icon"><polyline points="6 9 12 15 18 9"/></svg>
+                      <span id="gpu-pref-plan-toggle-label">Optional: App Performance Plan (Windows Power Plan)</span>
+                    </button>
+                    <div id="gpu-pref-plan-body" class="gpu-pref-plan-body hidden">
+                      <div id="gpu-pref-plan-buttons" class="gpu-pref-plan-buttons"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="gpu-prefs-list" class="gpu-prefs-list"></div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1398,6 +1501,42 @@
       </div>
 
       <!-- ══════════════════════════════════════════════════════════════
+           PC Optimizations View (v1.3.2)
+      ═══════════════════════════════════════════════════════════════ -->
+      <div id="main-tweaks-view" class="main-view-wrapper hidden">
+        <div class="topbar">
+          <div class="topbar-left">
+            <div class="search-wrapper">
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <input id="search-tweaks-input" type="text" class="search-input" placeholder="Search optimizations... (Ctrl+F)" aria-label="Search optimizations" />
+            </div>
+          </div>
+          <div class="topbar-right">
+            <div id="tweaks-filter-pills" class="tweaks-filter-bar">
+              <button type="button" class="tweaks-filter-pill active" data-cat="all" id="tweaks-cat-all">All</button>
+              <button type="button" class="tweaks-filter-pill" data-cat="gaming" id="tweaks-cat-gaming">Gaming & GPU</button>
+              <button type="button" class="tweaks-filter-pill" data-cat="privacy" id="tweaks-cat-privacy">Privacy</button>
+              <button type="button" class="tweaks-filter-pill" data-cat="system" id="tweaks-cat-system">System & Storage</button>
+              <button type="button" class="tweaks-filter-pill" data-cat="network" id="tweaks-cat-network">Network & Services</button>
+              <button type="button" class="tweaks-filter-pill" data-cat="personalization" id="tweaks-cat-personalization">Personalization</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="content-area tweaks-content-area">
+          <div class="tweaks-header-banner glass">
+            <div>
+              <h2 id="tweaks-banner-title" class="tweaks-banner-title">Windows PC Optimizations</h2>
+              <p id="tweaks-banner-desc" class="tweaks-banner-desc">Safe, reversible system tweaks for gaming latency, privacy, storage, and responsiveness. Every change can be reverted in 1 click.</p>
+            </div>
+            <span id="tweaks-admin-hint" class="tweaks-admin-hint hidden"></span>
+          </div>
+
+          <div id="tweaks-list-container" class="tweaks-list-container"></div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════════════
            Storage & Cache Cleaner View
       ═══════════════════════════════════════════════════════════════ -->
       <div id="main-cleaner-view" class="main-view-wrapper hidden">
@@ -1463,9 +1602,22 @@
             </div>
           </div>
 
-          <!-- Category Cards Grid -->
+          <!-- Essential Category Cards Grid (2x2) -->
           <div id="cleaner-cards-grid" class="cleaner-cards-grid">
-            <!-- Dynamic Category Cards injected by renderer -->
+            <!-- Dynamic Essential Category Cards injected by renderer -->
+          </div>
+
+          <!-- Collapsible: Optional & Advanced Caches (Hidden by default, matches Graphics & Control) -->
+          <div id="cleaner-advanced-wrapper" class="gpu-collapsible-wrapper hidden">
+            <button id="btn-toggle-advanced-cleaner" type="button" class="btn-collapsible-toggle" aria-expanded="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chevron-icon"><polyline points="6 9 12 15 18 9"/></svg>
+              <span id="cleaner-advanced-toggle-label">Optional &amp; advanced system caches</span>
+            </button>
+            <div id="cleaner-advanced-container" class="gpu-optional-suites-container hidden">
+              <div id="cleaner-advanced-cards-grid" class="cleaner-cards-grid">
+                <!-- Dynamic Advanced Category Cards injected by renderer -->
+              </div>
+            </div>
           </div>
 
           <!-- Clean Completed / Empty State -->
@@ -1620,166 +1772,6 @@
         </div>
       </div>
 
-      <!-- ══════════════════════════════════════════════════════════════
-           Background Apps View (v1.3.1)
-      ═══════════════════════════════════════════════════════════════ -->
-      <div id="main-bgapps-view" class="main-view-wrapper hidden">
-        <div class="topbar">
-          <div class="topbar-left">
-            <div class="search-wrapper">
-              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-              <input id="search-bgapps-input" type="text" class="search-input" data-i18n-placeholder="bgapps_search_placeholder" placeholder="Filter background apps... (Ctrl+F)" aria-label="Filter background apps" />
-            </div>
-          </div>
-          <div class="topbar-actions">
-            <button id="btn-bgapps-refresh-topbar" type="button" class="btn btn-ghost btn-sm">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-              <span data-i18n="btn_scan_bgapps">Scan Apps</span>
-            </button>
-            <button id="btn-bgapps-kill-topbar" type="button" class="btn btn-danger btn-sm hidden">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-              <span id="btn-bgapps-kill-topbar-label">End Selected (0)</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="package-section">
-          <div class="restore-hero-card glass">
-            <div class="restore-hero-left">
-              <div class="restore-hero-info">
-                <div class="restore-hero-title-row">
-                  <h3 class="restore-hero-title" data-i18n="bgapps_hero_title">Background User Applications</h3>
-                  <span id="bgapps-hero-ram-badge" class="badge-status-pill badge-active">0 B RAM</span>
-                </div>
-                <p class="restore-hero-desc" data-i18n="bgapps_hero_desc">User applications running silently in the background with no visible window open. Windows core processes, drivers, and security services are automatically protected and excluded.</p>
-              </div>
-            </div>
-          </div>
-
-          <div id="state-bgapps-loading" class="empty-state hidden">
-            <div class="spinner"></div>
-            <h2 class="empty-state-title" data-i18n="bgapps_loading_title">Scanning background apps...</h2>
-            <p class="empty-state-desc" data-i18n="bgapps_loading_desc">Checking user apps running silently without an open window.</p>
-          </div>
-
-          <div id="state-bgapps-empty" class="empty-state hidden">
-            <div class="empty-state-icon">
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-            </div>
-            <h2 class="empty-state-title" data-i18n="bgapps_empty_title">No hidden background apps found</h2>
-            <p class="empty-state-desc" data-i18n="bgapps_empty_desc">All your closed user apps have fully exited. Nothing is wasting RAM silently in the background.</p>
-          </div>
-
-          <div id="bgapps-table-wrapper" class="package-table-wrapper hidden">
-            <div class="tabs-container" id="bgapps-tabs-container">
-              <button id="tab-bgapps-active" type="button" class="tab-btn active">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="tab-icon"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                <span id="tab-bgapps-active-label">Background Apps</span>
-                <span id="badge-bgapps-active" class="tab-badge">0</span>
-              </button>
-              <button id="tab-bgapps-pinned" type="button" class="tab-btn">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="tab-icon"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-2l-2-2V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v8l-2 2v2z"></path></svg>
-                <span id="tab-bgapps-pinned-label">Pinned / Protected</span>
-                <span id="badge-bgapps-pinned" class="tab-badge">0</span>
-              </button>
-            </div>
-            <table class="package-table" aria-label="Background applications list">
-              <thead>
-                <tr>
-                  <th class="col-check">
-                    <input type="checkbox" id="chk-all-bgapps-header" class="custom-checkbox" aria-label="Select all background apps" />
-                  </th>
-                  <th class="col-name" data-i18n="col_app">Application</th>
-                  <th class="col-bgapps-procs" data-i18n="bgapps_col_procs">Processes</th>
-                  <th class="col-bgapps-ram" data-i18n="bgapps_col_ram">RAM Used</th>
-                  <th class="col-bgapps-actions" data-i18n="col_restore_action">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="bgapps-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- ══════════════════════════════════════════════════════════════
-           Live Update & Download Queue Drawer
-      ═══════════════════════════════════════════════════════════════ -->
-      <div id="queue-drawer" class="queue-drawer glass hidden">
-        <div class="queue-header">
-          <div class="queue-header-left">
-            <div class="queue-icon-pulse">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="7 10 12 15 17 10"/>
-                <line x1="12" y1="15" x2="12" y2="3"/>
-              </svg>
-            </div>
-            <div class="queue-title-wrap">
-              <span class="queue-title" data-i18n="queue_title">Updates & Downloads Queue</span>
-              <span id="queue-summary-text" class="queue-subtitle">0 in progress</span>
-            </div>
-          </div>
-          <div class="queue-header-right">
-            <button id="btn-cancel-queue" class="btn-cancel-queue hidden" title="Cancelar todas las actualizaciones restantes" data-i18n-title="btn_cancel_queue" aria-label="Cancel all updates">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="15" y1="9" x2="9" y2="15"></line>
-                <line x1="9" y1="9" x2="15" y2="15"></line>
-              </svg>
-              <span data-i18n="btn_cancel_queue">Cancelar Todo</span>
-            </button>
-            <div id="queue-global-stat" class="queue-global-stat hidden">
-              <span id="queue-global-mb" class="queue-stat-badge">0.0 MB / 0.0 MB</span>
-            </div>
-            <button id="btn-toggle-queue-collapse" class="btn-queue-toggle" title="Minimize / Expand list" aria-label="Minimize or expand list">
-              <svg id="queue-toggle-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-            </button>
-            <button id="btn-close-queue" class="btn-queue-close" title="Close queue panel" aria-label="Close queue panel">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-          </div>
-        </div>
-        <div id="queue-items-container" class="queue-items-container">
-          <div id="queue-items-list" class="queue-items-list">
-            <!-- Populated dynamically with live item cards -->
-          </div>
-        </div>
-      </div>
-
-      <!-- Bottom Status & Progress Bar -->
-      <footer id="bottom-status-bar" class="bottom-status-bar glass">
-        <div class="status-left">
-          <div id="status-indicator" class="status-indicator">
-            <span class="status-dot"></span>
-          </div>
-          <div class="status-info">
-            <span id="progress-text" class="status-text" data-i18n="status_ready">Ready</span>
-            <span id="status-subtext" class="status-subtext" data-i18n="status_prepared">System prepared</span>
-          </div>
-          <button id="btn-status-queue-toggle" class="btn-status-queue hidden" aria-label="View downloads queue">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span id="status-queue-label">Queue (0)</span>
-          </button>
-          <button id="btn-force-clean" class="btn btn-warning btn-xs hidden" style="margin-left: 12px; font-size: 11px; padding: 4px 10px; border-radius: 4px; background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.4); color: #fbbf24; cursor: pointer;" title="Click here if the official uninstaller already finished to immediately proceed with deep scan" data-i18n="btn_force_clean_label">Uninstaller finished → Deep clean</button>
-          <button id="btn-cancel-operation" class="btn-cancel-operation hidden" title="Cancel current operation" data-i18n-title="btn_cancel_operation" aria-label="Cancel operation">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="15" y1="9" x2="9" y2="15"></line>
-              <line x1="9" y1="9" x2="15" y2="15"></line>
-            </svg>
-            <span id="btn-cancel-operation-text" data-i18n="btn_cancel_operation">Cancel</span>
-          </button>
-        </div>
-        <div class="status-right">
-          <div class="progress-details">
-            <span id="progress-pct" class="progress-percentage"></span>
-          </div>
-          <div class="progress-track-wrapper">
-            <div id="progress-bar" class="progress-bar"></div>
-          </div>
-        </div>
-      </footer>
-
     </main>
   </div>
 
@@ -1916,14 +1908,14 @@
             <div class="app-update-versions">
               <div class="ver-pill current">
                 <span class="ver-label" data-i18n="app_update_cur_ver">Current Version</span>
-                <span id="app-update-cur-ver" class="ver-tag">v1.3.1</span>
+                <span id="app-update-cur-ver" class="ver-tag">v1.3.2</span>
               </div>
               <div class="ver-arrow">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
               </div>
               <div class="ver-pill latest">
                 <span class="ver-label" data-i18n="app_update_new_ver">New Version</span>
-                <span id="app-update-new-ver" class="ver-tag">v1.3.1</span>
+                <span id="app-update-new-ver" class="ver-tag">v1.3.2</span>
               </div>
             </div>
             <div id="app-update-date" class="app-update-date" data-i18n="app_update_github_available">Available on GitHub</div>
@@ -2164,7 +2156,7 @@
           <div>
             <div class="about-title-row">
               <h3 id="about-modal-title" class="modal-title">Wingetix</h3>
-              <span class="about-ver-badge">v1.3.1</span>
+              <span class="about-ver-badge">v1.3.2</span>
             </div>
             <p class="about-subtitle" data-i18n="about_modal_subtitle">The Ultimate Visual Control Panel for Windows Software & Modern WinGet GUI</p>
           </div>

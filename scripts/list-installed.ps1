@@ -366,7 +366,7 @@ foreach ($app in $apps) {
 
 # ── Append User-Installed Microsoft Store / MSIX Apps (Fast Appx Scan) ──────
 try {
-    $skipAppxRegex = '(?i)^(Microsoft\.(Windows|UI|VCLibs|NET|Services\.Store|DesktopAppInstaller|StorePurchaseApp|SecHealthUI|AAD|AccountsControl|BioEnrollment|CredDialogHost|ECApp|LockApp|Win32WebViewHost|XboxIdentityProvider|XboxGameOverlay|XboxGamingOverlay|XboxSpeechToTextOverlay|WindowsStore|LanguageExperiencePack|WebMediaExtensions|AV1VideoExtension|HEIFImageExtension|HEVCVideoExtension|VP9VideoExtensions|WebpImageExtension|RawImageExtension|MPEG2VideoExtension|AVCEncoderVideoExtension|ApplicationCompatibilityEnhancements|MicrosoftEdge|Edge\.|Ink\.|BingWeather|GetHelp|Getstarted|People|ScreenSketch|WindowsCamera|WindowsCalculator|WindowsAlarms|WindowsMaps|WindowsSoundRecorder|WindowsFeedbackHub|WindowsTerminal|WinAppRuntime|WindowsAppRuntime)|MicrosoftWindows\.|Windows\.|NVIDIACorp\.|RealtekSemiconductorCorp\.|IntelCorp\.|AppUp\.)'
+    $skipAppxRegex = '(?i)^(Microsoft\.(Windows|UI|VCLibs|NET|Services\.Store|DesktopAppInstaller|Winget\.|StorePurchaseApp|SecHealthUI|AAD|AccountsControl|BioEnrollment|CredDialogHost|ECApp|LockApp|Win32WebViewHost|XboxIdentityProvider|XboxGameOverlay|XboxGamingOverlay|XboxSpeechToTextOverlay|WindowsStore|LanguageExperiencePack|WebMediaExtensions|AV1VideoExtension|HEIFImageExtension|HEVCVideoExtension|VP9VideoExtensions|WebpImageExtension|RawImageExtension|MPEG2VideoExtension|AVCEncoderVideoExtension|ApplicationCompatibilityEnhancements|MicrosoftEdge|Edge\.|Ink\.|BingWeather|GetHelp|Getstarted|People|ScreenSketch|WindowsCamera|WindowsCalculator|WindowsAlarms|WindowsMaps|WindowsSoundRecorder|WindowsFeedbackHub|WindowsTerminal|WinAppRuntime|WindowsAppRuntime)|MicrosoftCorporationII\.WinAppRuntime|MicrosoftWindows\.|Windows\.|NVIDIACorp\.|RealtekSemiconductorCorp\.|IntelCorp\.|AppUp\.)'
     $appxList = Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object {
         -not $_.IsFramework -and
         -not $_.NonRemovable -and
@@ -397,8 +397,6 @@ try {
             $dedupeKey = (Clean-Name $displayName)
             if ($dedupeKey -and $seen.Contains($dedupeKey)) { continue }
             if ($seen.Contains($displayName.ToLower())) { continue }
-            [void]$seen.Add($displayName.ToLower())
-            if ($dedupeKey) { [void]$seen.Add($dedupeKey) }
 
             $pubDisplay = if ($props.PublisherDisplayName) { "$($props.PublisherDisplayName)".Trim() } else { "Microsoft Store" }
             if ($pubDisplay.StartsWith("ms-resource:", [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -435,11 +433,31 @@ try {
                 }
             }
 
+            $appxSizeMb = 0.0
+            try {
+                $totalBytes = (Get-ChildItem -LiteralPath $loc -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+                if ($totalBytes -and [double]$totalBytes -gt 0) {
+                    $appxSizeMb = [math]::Round([double]$totalBytes / 1MB, 1)
+                }
+            } catch {}
+
+            # Skip 0 MB sparse MSIX shell-extension packages when the main Win32 app is already listed (e.g. WinRAR, VS Code)
+            if ($appxSizeMb -eq 0 -and $dedupeKey -and $dedupeKey.Length -ge 4) {
+                $hasWin32Match = $false
+                foreach ($s in $seen) {
+                    if ($s -like "*$dedupeKey*" -or $dedupeKey -like "*$s*") { $hasWin32Match = $true; break }
+                }
+                if ($hasWin32Match) { continue }
+            }
+
+            [void]$seen.Add($displayName.ToLower())
+            if ($dedupeKey) { [void]$seen.Add($dedupeKey) }
+
             $result += [PSCustomObject]@{
                 name = $displayName
                 version = "$($pkg.Version)"
                 publisher = $pubDisplay
-                sizeMb = 1.0
+                sizeMb = $appxSizeMb
                 installLocation = $loc
                 iconBase64 = $appxIconB64
                 uninstallString = "appx://$($pkg.PackageFullName)"
