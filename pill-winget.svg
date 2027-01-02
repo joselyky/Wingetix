@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="204" height="28" viewBox="0 0 204 28" role="img" aria-label="winget install wingetix">
+  
+  <rect x="0.75" y="0.75" width="202.5" height="26.5" rx="14" fill="#0d1117" stroke="#238636" stroke-opacity="0.65" stroke-width="1.1"/>
+  <g transform="translate(13, 7)"><g fill="none" stroke="#6ee7b7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5 4 5.5 7.5 1.5 11"/><line x1="7" y1="11" x2="12.5" y2="11"/></g></g>
+  <text x="33" y="17.9" textLength="158" lengthAdjust="spacing" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, 'Cascadia Code', Consolas, monospace" font-size="11.2" font-weight="600">winget install wingetix</text>
+</svg>
